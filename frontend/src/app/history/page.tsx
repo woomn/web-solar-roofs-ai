@@ -1,25 +1,21 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  Clock3,
-  Eye,
-  FileText,
-  Layers3,
-  Trash2,
-  Zap,
-} from "lucide-react";
+import UIcon from "@/components/ui/uicon";
 
 import { formatAnalysisDate, formatNumber } from "@/lib/analysis/formatters";
-import { readHistory, useStorageReady, writeHistory } from "@/lib/analysis/storage";
+import { regionalProduction } from "@/lib/analysis/pvgis";
+import { readHistory, readPvgis, useStorageReady, writeHistory } from "@/lib/analysis/storage";
 import type { AnalysisRecord } from "@/lib/analysis/types";
 
 export default function HistoryPage() {
   const ready = useStorageReady();
   const history = ready ? readHistory() : [];
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLocaleLowerCase();
+  const results = history.filter(({ metadata }) => metadata.filename.toLocaleLowerCase().includes(query));
 
   function updateHistory(records: AnalysisRecord[]) {
     try {
@@ -30,186 +26,105 @@ export default function HistoryPage() {
     }
   }
 
-  if (!ready) return <p role="status">กำลังโหลดประวัติ…</p>;
-
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      {error && <p role="alert" className="text-red-800">{error}</p>}
-      <div className="rounded-[32px] border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700">
-              <Clock3 className="h-4 w-4" />
-              Analysis History
-            </div>
-
-            <h1 className="mt-5 text-3xl font-bold text-slate-900">
-              ประวัติการวิเคราะห์
-            </h1>
-
-            <p className="mt-3 max-w-3xl text-slate-500">
-              เก็บผลล่าสุดสูงสุด 20 รายการในเบราว์เซอร์นี้ ภาพในรายงานจะเปิดได้เมื่อไฟล์ผลลัพธ์ยังอยู่บนเซิร์ฟเวอร์
-            </p>
-          </div>
-
-          {history.length > 0 && (
-            <button
-              type="button"
-              onClick={() => { if (window.confirm("ลบประวัติทั้งหมดในเบราว์เซอร์นี้หรือไม่?")) updateHistory([]); }}
-              className="inline-flex items-center gap-2 rounded-2xl border border-red-200 px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
-            >
-              <Trash2 className="h-4 w-4" />
-              ล้างประวัติ
-            </button>
-          )}
+    <div className="workspace space-y-5 sm:space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="page-heading">ประวัติการวิเคราะห์</h1>
+          <p className="mt-2 text-sm leading-7 text-[var(--muted)] sm:text-base">เก็บผลล่าสุดสูงสุด 20 รายการในเบราว์เซอร์นี้</p>
         </div>
-      </div>
+        <Link href="/upload" className="action action--primary">วิเคราะห์ภาพใหม่ <UIcon name="arrow-right" /></Link>
+      </header>
 
-      {history.length === 0 ? (
-        <EmptyHistory />
+      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
+
+      {!ready ? (
+        <p role="status" className="text-sm text-[var(--muted)]">กำลังโหลดประวัติ…</p>
+      ) : history.length === 0 ? (
+        <section className="surface px-5 py-10 text-center sm:py-14">
+          <span className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-[var(--wash)] text-[var(--green)]">
+            <UIcon name="time-past" size={24} />
+          </span>
+          <h2 className="text-xl font-bold">ยังไม่มีประวัติการวิเคราะห์</h2>
+          <p className="mt-2 text-sm leading-6 text-[var(--muted)]">เมื่อวิเคราะห์ภาพเสร็จ รายงานจะปรากฏที่นี่</p>
+        </section>
       ) : (
-        <div className="space-y-5">
-          {history.map((item) => {
-            const regionCount =
-              item.detection.region_count ?? item.detection.panel_count ?? 0;
+        <section aria-label="รายการวิเคราะห์" className="surface overflow-hidden">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] p-4 sm:p-5">
+            <label className="w-full max-w-sm text-sm font-semibold text-[var(--ink)]">
+              ค้นหาด้วยชื่อไฟล์
+              <span className="relative mt-1.5 block">
+                <UIcon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--muted)]" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="เช่น sample.tif"
+                  className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-white py-2 pr-3 pl-9 font-normal text-[var(--ink)] placeholder:text-[var(--muted)]"
+                />
+              </span>
+            </label>
+            <button type="button" className="action action--secondary text-red-800"
+              onClick={() => { if (window.confirm("ลบประวัติทั้งหมดในเบราว์เซอร์นี้หรือไม่?")) updateHistory([]); }}>
+              <UIcon name="trash" />ล้างประวัติ
+            </button>
+          </div>
+          <p role="status" className="border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-2 text-sm text-[var(--muted)] sm:px-5">
+            แสดง {results.length} จาก {history.length} รายการ
+          </p>
 
-            return (
-              <div
-                key={item.id}
-                className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
+          {results.length === 0 ? (
+            <p className="px-5 py-8 text-center text-sm text-[var(--muted)]">ไม่พบไฟล์ที่ตรงกับคำค้น</p>
+          ) : (
+            <ul className="divide-y divide-[var(--line)]">
+              {results.map((item) => (
+                <li key={item.id} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50">
-                        <FileText className="h-6 w-6 text-blue-600" />
-                      </div>
-
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--wash)] text-[var(--green)]">
+                        <UIcon name="document" size={20} />
+                      </span>
                       <div className="min-w-0">
-                        <h2 className="break-words text-xl font-bold text-slate-900">
-                          {item.metadata.filename}
-                        </h2>
-
-                        <p className="mt-1 text-sm text-slate-400">
-                          วิเคราะห์เมื่อ {formatAnalysisDate(item.analyzed_at)}
-                        </p>
+                        <h2 className="break-all font-bold text-[var(--ink)]">{item.metadata.filename}</h2>
+                        <p className="text-sm text-[var(--muted)]">วิเคราะห์เมื่อ {formatAnalysisDate(item.analyzed_at)}</p>
                       </div>
                     </div>
-
-                    <div className="mt-5 grid gap-4 md:grid-cols-4">
-                      <MiniStat
-                        icon={<Layers3 className="h-4 w-4 text-blue-600" />}
-                        label="Regions"
-                        value={formatNumber(regionCount, 0)}
-                      />
-
-                      <MiniStat
-                        label="Area"
-                        value={`${formatNumber(
-                          item.detection.detected_area_m2,
-                          2,
-                        )} m²`}
-                      />
-
-                      <MiniStat
-                        label="Capacity"
-                        value={`${formatNumber(
-                          item.detection.capacity_kwp,
-                          2,
-                        )} kWp`}
-                      />
-
-                      <MiniStat
-                        icon={<Zap className="h-4 w-4 text-yellow-600" />}
-                        label="Energy / Day"
-                        value={`${formatNumber(
-                          item.detection.daily_energy_kwh,
-                          2,
-                        )} kWh`}
-                      />
-                    </div>
+                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                      {[
+                        ["บริเวณที่พบ", formatNumber(item.detection.region_count ?? item.detection.panel_count ?? 0, 0)],
+                        ["พื้นที่ที่ตรวจพบ", `${formatNumber(item.detection.detected_area_m2, 1)} ตร.ม.`],
+                        ["กำลังติดตั้งโดยประมาณ", `${formatNumber(item.detection.capacity_kwp, 1)} kWp`],
+                        ["พลังงานจาก PVGIS", yearlyProduction(item.detection)],
+                      ].map(([label, value]) => (
+                        <div key={label} className="min-w-0">
+                          <dt className="text-xs text-[var(--muted)]">{label}</dt>
+                          <dd className="mt-0.5 font-semibold tabular-nums text-[var(--ink)]">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   </div>
-
-                  <div className="flex shrink-0 flex-wrap gap-3">
-                    <Link
-                      href={`/report?id=${encodeURIComponent(item.id)}`}
-                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
-                    >
-                      <Eye className="h-4 w-4" />
-                      เปิดรายงาน
+                  <div className="flex flex-wrap gap-2">
+                    <Link href={`/report?id=${encodeURIComponent(item.id)}`} className="action action--secondary" aria-label={`เปิดรายงาน ${item.metadata.filename}`}>
+                      เปิดรายงาน <UIcon name="arrow-right" />
                     </Link>
-
-                    <button
-                      type="button"
-                      onClick={() => updateHistory(readHistory().filter(({ id }) => id !== item.id))}
-                      className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      ลบจากประวัติ
+                    <button type="button" className="action action--secondary" aria-label={`ลบ ${item.metadata.filename} จากประวัติ`}
+                      onClick={() => updateHistory(readHistory().filter(({ id }) => id !== item.id))}>
+                      <UIcon name="trash" />
                     </button>
                   </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
     </div>
   );
 }
 
-function EmptyHistory() {
-  return (
-    <div className="rounded-[32px] border border-slate-200 bg-white p-10 text-center shadow-sm">
-      <AlertTriangle className="mx-auto h-14 w-14 text-amber-500" />
-
-      <h2 className="mt-5 text-2xl font-bold text-slate-900">
-        ยังไม่มีประวัติการวิเคราะห์
-      </h2>
-
-      <p className="mx-auto mt-3 max-w-2xl text-slate-500">
-        เมื่อคุณอัปโหลด GeoTIFF และรัน AI Detection สำเร็จ
-        ผลลัพธ์จะถูกบันทึกไว้ในหน้านี้โดยอัตโนมัติ
-      </p>
-
-      <div className="mt-8 flex flex-wrap justify-center gap-4">
-        <Link
-          href="/upload"
-          className="rounded-2xl bg-blue-600 px-6 py-4 text-sm font-semibold text-white transition hover:bg-blue-700"
-        >
-          วิเคราะห์ไฟล์ใหม่
-        </Link>
-
-        <Link
-          href="/analysis"
-          className="rounded-2xl border border-slate-300 px-6 py-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          ไปหน้า AI Detection
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-function MiniStat({
-  icon,
-  label,
-  value,
-}: {
-  icon?: ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-2xl bg-slate-50 p-4">
-      <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-        {icon}
-        {label}
-      </div>
-
-      <div className="mt-2 break-words text-sm font-bold text-slate-900">
-        {value}
-      </div>
-    </div>
-  );
+function yearlyProduction({ result_image, detected_locations = [] }: AnalysisRecord["detection"]) {
+  const estimate = regionalProduction(detected_locations, readPvgis(result_image).regions);
+  if (!estimate) return "ยังไม่ได้คำนวณ";
+  const coverage = estimate.count < detected_locations.length ? ` · ${estimate.count}/${detected_locations.length} บริเวณ` : "";
+  return `${formatNumber(estimate.yearlyKwh)} kWh/ปี${coverage}`;
 }

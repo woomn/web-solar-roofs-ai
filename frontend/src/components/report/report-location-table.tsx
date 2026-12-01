@@ -1,25 +1,41 @@
-import { MapPin } from "lucide-react";
+"use client";
+
+import UIcon from "@/components/ui/uicon";
 
 import type { RegionControls } from "@/components/analysis/detection-image-viewer";
+import DetailPanel from "@/components/ui/detail-panel";
 import { formatNumber } from "@/lib/analysis/formatters";
+import { areaPerKwp, defaultMount, pvgisMonths } from "@/lib/analysis/pvgis";
+import { regionCapacity } from "@/lib/analysis/pvgis-run";
+import { readPvgis } from "@/lib/analysis/storage";
+import type { DetectedLocation } from "@/lib/analysis/types";
 
-export default function ReportLocationTable({ locations, selectedId, viewerId, selectRegion }: RegionControls) {
+export default function ReportLocationTable({ locations, selectedId, viewerId, selectRegion, resultImage }: RegionControls & { resultImage: string }) {
   if (!locations.length) return null;
+  const mount = readPvgis(resultImage).site?.settings ?? defaultMount;
 
   return (
-    <details className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
-      <summary className="cursor-pointer font-semibold text-slate-950">ตารางพิกัดและคะแนนโมเดล · {formatNumber(locations.length, 0)} บริเวณ</summary>
-    <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200">
-        <div className="overflow-x-auto">
+    <DetailPanel
+      title="ตารางพิกัดและคะแนนโมเดล"
+      description={`${formatNumber(locations.length, 0)} บริเวณ · ดูตำแหน่ง พื้นที่ และคะแนนของแต่ละบริเวณ`}
+      icon="table-list"
+    >
+      <p className="mb-3 text-sm text-[var(--muted)]">
+        กดหมายเลขบริเวณเพื่อซูมไปยังตำแหน่งบนภาพ
+        <span className="mt-1 block">ระบบทยอยคำนวณด้วย PVGIS โดยประมาณกำลังติดตั้งจากพื้นที่ ÷ {areaPerKwp} ตร.ม./kWp ใช้มุมเอียง {mount.angle}° ทิศทาง {mount.aspect}° และการสูญเสีย {mount.loss}%</span>
+        <span className="mt-1 block md:hidden">เลื่อนตารางไปทางขวาเพื่อดูค่าพลังงาน</span>
+      </p>
+      <div className="overflow-hidden rounded-xl border border-[var(--line)]">
+        <div role="region" aria-label="ตารางตำแหน่งที่ตรวจพบ" tabIndex={0} className="overflow-x-auto focus-visible:outline-offset-[-3px]">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-5 py-4 font-semibold">บริเวณ</th>
                 <th className="px-5 py-4 font-semibold">คะแนนโมเดล</th>
                 <th className="px-5 py-4 font-semibold">พื้นที่</th>
-                <th className="px-5 py-4 font-semibold">จุดกึ่งกลางภาพ</th>
                 <th className="px-5 py-4 font-semibold">ละติจูด</th>
                 <th className="px-5 py-4 font-semibold">ลองจิจูด</th>
+                <th className="px-5 py-4 font-semibold">ผลผลิต PVGIS (kWh/ปี)</th>
               </tr>
             </thead>
 
@@ -36,9 +52,9 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
                       aria-controls={viewerId}
                       aria-label={`ดูบริเวณ #${location.region_id} ในภาพ`}
                       aria-pressed={location.region_id === selectedId}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 font-semibold text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700 aria-pressed:bg-teal-100 aria-pressed:text-teal-950"
+                      className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 font-semibold text-[var(--green)] hover:bg-[var(--canvas)] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--pine)]"
                     >
-                      <MapPin className="h-4 w-4" aria-hidden="true" />
+                      <UIcon name="marker" />
                       #{location.region_id}
                     </button>
                   </td>
@@ -52,12 +68,6 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
                   </td>
 
                   <td className="px-5 py-4 text-slate-700">
-                    x={formatNumber(location.center_pixel.x, 2)}
-                    <br />
-                    y={formatNumber(location.center_pixel.y, 2)}
-                  </td>
-
-                  <td className="px-5 py-4 text-slate-700">
                     {location.latitude !== null
                       ? formatNumber(location.latitude, 7)
                       : "—"}
@@ -68,14 +78,40 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
                       ? formatNumber(location.longitude, 7)
                       : "—"}
                   </td>
+                  <td className="px-5 py-4"><RegionProduction location={location} resultImage={resultImage} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
-    </details>
+    </DetailPanel>
   );
+}
+
+function RegionProduction({ location, resultImage }: { location: DetectedLocation; resultImage: string }) {
+  const production = readPvgis(resultImage).regions[location.region_id]?.estimate;
+
+  if (regionCapacity(location) === null) return <span>พิกัดหรือกำลังติดตั้งไม่เพียงพอ</span>;
+  if (production) {
+    return (
+      <div>
+        <strong className="tabular-nums">{formatNumber(production.yearlyKwh)}</strong>
+        <details className="mt-1">
+          <summary className="cursor-pointer rounded text-xs font-semibold text-[var(--green)]">ดูรายเดือน (kWh)</summary>
+          <dl className="mt-2 grid gap-1 text-xs tabular-nums">
+            {production.monthly.map(({ month, kwh }) => (
+              <div key={month} className="flex justify-between gap-2">
+                <dt>{pvgisMonths[month - 1]}</dt><dd>{formatNumber(kwh)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      </div>
+    );
+  }
+
+  return <span className="text-[var(--muted)]">ยังไม่มีผล PVGIS</span>;
 }
 
 function ConfidenceBadge({ value }: { value: number }) {

@@ -1,0 +1,90 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { formatNumber } from "@/lib/analysis/formatters";
+import { pvgisMonths, type regionalProduction } from "@/lib/analysis/pvgis";
+import { regionCapacity, runPvgis } from "@/lib/analysis/pvgis-run";
+import type { DetectedLocation } from "@/lib/analysis/types";
+
+const axisNumber = new Intl.NumberFormat("th-TH", { notation: "compact", maximumFractionDigits: 1 });
+
+export default function PvgisSeasonalChart({ resultImage, locations, estimate }: {
+  resultImage: string;
+  locations: DetectedLocation[];
+  estimate: ReturnType<typeof regionalProduction>;
+}) {
+  const [eligible] = useState(() => locations.filter((location) => regionCapacity(location) !== null));
+  const [pending, setPending] = useState(eligible.length > (estimate?.count ?? 0));
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!eligible.length) return;
+    let mounted = true;
+    runPvgis(resultImage, eligible)
+      .then((failures) => { if (mounted && failures) setError(`PVGIS ยังให้ผลไม่ได้ ${failures} บริเวณ`); })
+      .catch(() => { if (mounted) setError("ดึงข้อมูล PVGIS ไม่สำเร็จ"); })
+      .finally(() => { if (mounted) setPending(false); });
+    return () => { mounted = false; };
+  }, [attempt, eligible, resultImage]);
+
+  return (
+    <figure className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-4 sm:p-5">
+      <figcaption>
+        <h3 className="font-semibold">พลังงานที่คาดว่าจะผลิตได้รายเดือน (kWh)</h3>
+        {estimate && <p className="mt-1 text-sm text-[var(--muted)]">
+          รวมผล PVGIS จาก {estimate.count} ใน {locations.length} บริเวณ
+          {estimate.period ? ` · ข้อมูลเฉลี่ย ค.ศ. ${estimate.period.from}–${estimate.period.to}` : ""}
+          {estimate.database ? ` · ${estimate.database}` : ""}
+        </p>}
+      </figcaption>
+
+      {estimate && <ProductionBars months={estimate.monthly} />}
+      {pending && <p role="status" className="mt-3 text-sm text-[var(--muted)]">กำลังคำนวณผลรายบริเวณ {estimate?.count ?? 0} / {eligible.length}</p>}
+      {!eligible.length && <p className="mt-3 text-sm text-[var(--muted)]">ไม่มีบริเวณที่มีพิกัดและกำลังติดตั้งเพียงพอสำหรับคำนวณ</p>}
+      {error && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <p role="alert" className="text-[var(--muted)]">{error}</p>
+          <button type="button" className="action action--secondary" onClick={() => {
+            setError("");
+            setPending(true);
+            setAttempt((previous) => previous + 1);
+          }}>ลองอีกครั้ง</button>
+        </div>
+      )}
+    </figure>
+  );
+}
+
+function ProductionBars({ months }: { months: NonNullable<ReturnType<typeof regionalProduction>>["monthly"] }) {
+  const max = Math.max(...months.map(({ kwh }) => kwh)) || 1;
+  const step = 10 ** Math.floor(Math.log10(max));
+  const scale = Math.ceil(max / step) * step;
+
+  return (
+    <>
+      <p className="mt-2 text-xs text-[var(--muted)] lg:hidden">เลื่อนกราฟเพื่อดูครบ 12 เดือน</p>
+      <div tabIndex={0} role="region" aria-label="กราฟประมาณการผลิตพลังงานรายเดือน" className="mt-4 overflow-x-auto rounded-sm">
+        <div className="grid min-w-[52rem] grid-cols-[auto_1fr] gap-x-2">
+          <div aria-hidden="true" className="col-start-1 row-start-1 flex h-32 flex-col justify-between text-right text-xs tabular-nums text-[var(--muted)] sm:h-40">
+            {[scale, scale / 2, 0].map((value) => <span key={value}>{axisNumber.format(value)}</span>)}
+          </div>
+          <div aria-hidden="true" className="col-start-2 row-start-1 h-32 border-y border-[var(--line)] sm:h-40">
+            <div className="h-1/2 border-b border-dashed border-[var(--line)]" />
+          </div>
+          <ul className="relative col-start-2 row-start-1 grid grid-cols-12 gap-1.5">
+            {months.map(({ month, kwh }) => (
+              <li key={month} className="min-w-0 text-center text-xs">
+                <div aria-hidden="true" className="flex h-32 items-end justify-center sm:h-40">
+                  <span className="w-1/2 max-w-12 rounded-t bg-[var(--green)]" style={{ height: `${100 * (kwh / scale)}%` }} />
+                </div>
+                <p className="mt-1.5 font-medium">{pvgisMonths[month - 1]}</p>
+                <p className="mt-0.5 break-words font-semibold tabular-nums">{formatNumber(kwh)}<span className="sr-only"> kWh</span></p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </>
+  );
+}

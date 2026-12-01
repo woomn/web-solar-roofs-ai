@@ -3,10 +3,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import UIcon from "@/components/ui/uicon";
 
 import ReportView from "@/components/report/report-view";
-import { readHistory, readLatest, useStorageReady } from "@/lib/analysis/storage";
+import { readAnalysis, useStorageReady } from "@/lib/analysis/storage";
 
 export default function ReportPage() {
   return <Suspense fallback={<p role="status">กำลังเปิดรายงาน…</p>}><ReportSelection /></Suspense>;
@@ -17,12 +17,12 @@ function ReportSelection() {
   const ready = useStorageReady();
   if (!ready) return <p role="status">กำลังเปิดรายงาน…</p>;
   const id = params.get("id");
-  const record = id ? readHistory().find((entry) => entry.id === id) : readLatest();
+  const record = readAnalysis(id);
 
   if (!record) {
     return (
       <div className="rounded-[32px] border border-slate-200 bg-white p-10 text-center shadow-sm">
-        <AlertTriangle className="mx-auto h-14 w-14 text-amber-500" />
+        <UIcon name="triangle-warning" size={56} className="mx-auto text-amber-500" />
 
         <h2 className="mt-5 text-2xl font-bold text-slate-900">
           ไม่พบรายงานในเบราว์เซอร์นี้
