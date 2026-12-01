@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Clock3 } from "lucide-react";
+import UIcon from "@/components/ui/uicon";
 
 export default function ComingSoonPage({
   badge,
@@ -31,7 +31,7 @@ export default function ComingSoonPage({
       <section className="rounded-[32px] border border-slate-200 bg-white p-8 shadow-sm">
         <div className="flex items-start gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-            <Clock3 className="h-6 w-6" />
+            <UIcon name="clock" size={24} />
           </div>
 
           <div>
@@ -54,7 +54,7 @@ export default function ComingSoonPage({
           <div className="mt-5 space-y-4">
             {items.map((item) => (
               <div key={item} className="flex items-start gap-3">
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                <UIcon name="check-circle" size={20} className="mt-0.5 text-emerald-600" />
                 <p className="text-sm leading-6 text-slate-600">{item}</p>
               </div>
             ))}
@@ -67,7 +67,7 @@ export default function ComingSoonPage({
             className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-4 text-sm font-semibold text-white transition hover:bg-blue-700"
           >
             เริ่มวิเคราะห์ภาพใหม่
-            <ArrowRight className="h-4 w-4" />
+            <UIcon name="arrow-right" />
           </Link>
         </div>
       </section>

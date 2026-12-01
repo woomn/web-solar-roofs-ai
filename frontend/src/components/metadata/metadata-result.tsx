@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import UIcon from "@/components/ui/uicon";
 import { runAnalysis } from "@/lib/analysis/api";
 import { formatNumber } from "@/lib/analysis/formatters";
 import { readLatest, readPending, useStorageReady } from "@/lib/analysis/storage";
@@ -31,16 +32,29 @@ export default function MetadataResult() {
     }
   }
 
-  if (!ready) return <p role="status">กำลังโหลดข้อมูลภาพ…</p>;
-  if (!data) return <p>ยังไม่มีข้อมูลภาพ <Link href="/upload" className="font-semibold text-blue-800 underline">เลือกไฟล์ GeoTIFF</Link></p>;
+  if (!ready) return <p role="status" className="text-[var(--muted)]">กำลังโหลดข้อมูลภาพ…</p>;
+  if (!data) return (
+    <section className="surface space-y-3 p-6 sm:p-8">
+      <h2 className="text-xl font-bold">ยังไม่มีข้อมูลภาพ</h2>
+      <p className="text-sm text-[var(--muted)]">เลือกไฟล์ GeoTIFF เพื่อเริ่มตรวจข้อมูลภาพ</p>
+      <Link href="/upload" className="action action--primary">เลือกไฟล์ GeoTIFF <UIcon name="arrow-right" /></Link>
+    </section>
+  );
 
   const { metadata, validation } = data;
   return (
     <div className="space-y-4" aria-busy={loading}>
-      <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8">
-        <h2 className="text-xl font-semibold">{validation.is_valid ? "ไฟล์ผ่านการตรวจสอบ" : "ไฟล์ไม่ผ่านการตรวจสอบ"}</h2>
-        <p className="break-all text-slate-700">{data.filename}</p>
-        <p className="text-sm text-slate-600">{metadata.width} × {metadata.height} px · {formatNumber(data.file_size_mb)} MB</p>
+      <section className="surface space-y-4 p-4 sm:p-6">
+        <div className="flex items-start gap-3">
+          <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${validation.is_valid ? "bg-[var(--wash)] text-[var(--green)]" : "bg-red-50 text-red-800"}`}>
+            {validation.is_valid ? <UIcon name="check-circle" size={24} /> : <UIcon name="triangle-warning" size={24} />}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold">{validation.is_valid ? "ไฟล์ผ่านการตรวจสอบ" : "ไฟล์ไม่ผ่านการตรวจสอบ"}</h2>
+            <p className="mt-1 break-all text-sm font-medium text-[var(--ink)]">{data.filename}</p>
+            <p className="text-sm text-[var(--muted)]">{metadata.width} × {metadata.height} px · {formatNumber(data.file_size_mb)} MB</p>
+          </div>
+        </div>
         {[...validation.errors, ...validation.warnings].length > 0 && (
           <ul className="list-disc space-y-1 rounded-xl bg-amber-50 p-4 pl-8 text-sm text-amber-950">
             {[...validation.errors, ...validation.warnings].map((message) => <li key={message}>{message}</li>)}
@@ -48,19 +62,23 @@ export default function MetadataResult() {
         )}
         <div className="flex flex-wrap items-center gap-4">
           {validation.is_valid && (pending ? (
-            <button type="button" onClick={detect} disabled={loading} className="rounded-xl bg-blue-700 px-5 py-3 font-semibold text-white disabled:opacity-50">
+            <button type="button" onClick={detect} disabled={loading} className="action action--primary">
+              {loading ? <UIcon name="spinner" className="motion-safe:animate-spin" /> : <UIcon name="arrow-right" />}
               {loading ? "กำลังตรวจจับ…" : error ? "ลองตรวจจับอีกครั้ง" : "เริ่มตรวจจับ"}
             </button>
           ) : (
-            <Link href="/analysis" className="rounded-xl bg-blue-700 px-5 py-3 font-semibold text-white">ดูผลตรวจจับ</Link>
+            <Link href="/analysis" className="action action--primary">ดูผลตรวจจับ</Link>
           ))}
-          <Link href="/upload" className="text-sm font-semibold text-blue-800">เลือกไฟล์อื่น</Link>
+          <Link href="/upload" className="action action--secondary">เลือกไฟล์อื่น</Link>
         </div>
-        {loading && <p role="status" className="text-sm text-blue-800">กำลังตรวจจับและสร้างภาพผลลัพธ์ เวลาที่ใช้ขึ้นอยู่กับขนาดภาพ</p>}
+        {validation.is_valid && pending && (
+          <p className="text-xs leading-5 text-[var(--muted)]">เมื่อพบแผง ระบบจะส่งพิกัดและกำลังติดตั้งโดยประมาณไปยัง PVGIS เพื่อคำนวณผลผลิตโดยอัตโนมัติ</p>
+        )}
+        {loading && <p role="status" className="text-sm text-[var(--green)]">กำลังตรวจจับและสร้างภาพผลลัพธ์ เวลาที่ใช้ขึ้นอยู่กับขนาดภาพ</p>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
         {historyWarning && <p role="alert" className="text-sm text-amber-900">ผลล่าสุดพร้อมเปิดดูแล้ว แต่เบราว์เซอร์บันทึกประวัติไม่ได้</p>}
       </section>
-      <details className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
+      <details className="surface p-4 sm:p-6">
         <summary className="cursor-pointer font-semibold">รายละเอียด GeoTIFF</summary>
         <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
           {[

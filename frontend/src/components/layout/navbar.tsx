@@ -1,12 +1,45 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import UIcon from "@/components/ui/uicon";
+
+const links = [
+  { href: "/", label: "หน้าแรก", icon: "home" },
+  { href: "/upload", label: "อัปโหลด", icon: "cloud-upload" },
+  { href: "/analysis", label: "ผลล่าสุด", icon: "chart-histogram" },
+  { href: "/history", label: "ประวัติ", icon: "time-past" },
+] as const;
 
 export default function Navbar() {
+  const pathname = usePathname();
+
   return (
-    <header className="no-print flex min-h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 sm:px-8">
-      <Link href="/" className="text-sm font-bold text-slate-900 sm:text-base">Solar Roof AI</Link>
-      <Link href="/upload" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">
-        เริ่มวิเคราะห์ใหม่
-      </Link>
+    <header className="no-print border-b border-[var(--line)] bg-white">
+      <div className="site-shell grid gap-1 py-2 sm:flex sm:min-h-[4.5rem] sm:items-center sm:justify-between sm:gap-4">
+        <Link href="/" className="inline-flex min-h-11 w-fit items-center gap-2.5 rounded-lg font-bold text-[var(--ink)]">
+          <span className="grid size-8 place-items-center rounded-[0.65rem] bg-[var(--pine)] text-[#d8f995]" aria-hidden="true">
+            <UIcon name="solar-panel" size={18} />
+          </span>
+          <span className="text-base tracking-tight">Solar Roof <span className="text-[var(--green)]">AI</span></span>
+        </Link>
+        <nav aria-label="เมนูหลัก" className="grid grid-cols-4 gap-1 sm:flex sm:items-center">
+          {links.map(({ href, label, icon }) => {
+            const active = pathname === href || (href === "/upload" && pathname === "/metadata");
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-[var(--muted)] hover:bg-[var(--wash)] hover:text-[var(--ink)] aria-[current=page]:bg-[var(--wash)] aria-[current=page]:text-[var(--green)] sm:min-h-11 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm"
+              >
+                <UIcon name={icon} />
+                <span className="whitespace-nowrap">{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
     </header>
   );
 }

@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from "react";
 import type { AnalysisRecord, DetectionResult, GeoTiffAnalysis } from "./types";
+import type { PvgisResults } from "./pvgis";
 
 const latestKey = "solar_latest_analysis";
 const pendingKey = "solar_pending_geotiff";
 const historyKey = "solar_analysis_history";
+const pvgisKey = "solar_pvgis_results";
 const storageChanged = "solar-storage-changed";
 
 function subscribeToStorage(listener: () => void) {
@@ -17,7 +19,7 @@ function subscribeToStorage(listener: () => void) {
 
 function storageSnapshot() {
   try {
-    return JSON.stringify([latestKey, pendingKey, historyKey, "geotiff_analysis", "geotiff_detection"].map((key) => localStorage.getItem(key)));
+    return JSON.stringify([latestKey, pendingKey, historyKey, pvgisKey, "geotiff_analysis", "geotiff_detection"].map((key) => localStorage.getItem(key)));
   } catch {
     return "";
   }
@@ -43,6 +45,18 @@ export function readHistory(): AnalysisRecord[] {
     : [];
 }
 
+export function readPvgis(resultImage: string): PvgisResults {
+  return readStored<Record<string, PvgisResults>>(pvgisKey)?.[resultImage] ?? { regions: {} };
+}
+
+export function writePvgis(resultImage: string, update: (current: PvgisResults) => PvgisResults) {
+  const stored = readStored<Record<string, PvgisResults>>(pvgisKey) ?? {};
+  const latest = update(stored[resultImage] ?? { regions: {} });
+  const entries = Object.entries(stored).filter(([image]) => image !== resultImage);
+  localStorage.setItem(pvgisKey, JSON.stringify(Object.fromEntries([...entries.slice(-20), [resultImage, latest]])));
+  window.dispatchEvent(new Event(storageChanged));
+}
+
 export function writeHistory(history: AnalysisRecord[]) {
   localStorage.setItem(historyKey, JSON.stringify(history));
   window.dispatchEvent(new Event(storageChanged));
@@ -60,6 +74,11 @@ export function readLatest(): AnalysisRecord | null {
   }
   return history.find((entry) => entry.detection.result_image === detection.result_image)
     ?? { id: "", analyzed_at: detection.analyzed_at ?? null, metadata, detection };
+}
+
+export function readAnalysis(id: string | null) {
+  const latest = readLatest();
+  return !id || latest?.id === id ? latest : readHistory().find((entry) => entry.id === id) ?? null;
 }
 
 export function readPending(): GeoTiffAnalysis | null {

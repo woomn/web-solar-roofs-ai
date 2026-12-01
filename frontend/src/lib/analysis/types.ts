@@ -33,6 +33,7 @@ export type DetectedLocation = {
   latitude: number | null;
   longitude: number | null;
   bbox_pixel?: [number, number, number, number];
+  label_bbox_pixel?: [number, number, number, number];
 };
 
 export type DetectionResult = {
@@ -50,7 +51,6 @@ export type DetectionResult = {
   pixel_area_m2: number;
   detected_area_m2: number;
   capacity_kwp: number;
-  daily_energy_kwh: number;
   area_method?: "equal_area";
   detected_locations?: DetectedLocation[];
   input_preview: string;

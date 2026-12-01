@@ -12,7 +12,7 @@ export default function SettingsPage() {
         "กำหนดช่วง GSD ที่ระบบยอมรับ เช่น 0.3–0.6 m/pixel",
         "กำหนดขนาดไฟล์ GeoTIFF สูงสุด เช่น 5000×5000 px",
         "ตั้งค่าสมมติฐานด้านพลังงาน เช่น m² ต่อ kWp",
-        "ตั้งค่า Specific Yield เช่น 5 kWh/kWp/day",
+        "ตั้งค่าการติดตั้งและการสูญเสียสำหรับ PVGIS",
       ]}
     />
   );

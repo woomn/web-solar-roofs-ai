@@ -1,20 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { formatNumber } from "@/lib/analysis/formatters";
-import { readLatest, useStorageReady } from "@/lib/analysis/storage";
+import { useSearchParams } from "next/navigation";
+import UIcon from "@/components/ui/uicon";
 import DetectionImageViewer from "@/components/analysis/detection-image-viewer";
+import ReportLocationTable from "@/components/report/report-location-table";
+import { formatNumber } from "@/lib/analysis/formatters";
+import { readAnalysis, useStorageReady } from "@/lib/analysis/storage";
 
 export default function AnalysisResult() {
+  const id = useSearchParams().get("id");
   const ready = useStorageReady();
-  if (!ready) return <p role="status">กำลังโหลดผลการวิเคราะห์…</p>;
-  const record = readLatest();
+  if (!ready) return <p role="status" className="text-[var(--muted)]">กำลังโหลดผลการวิเคราะห์…</p>;
+  const record = readAnalysis(id);
 
   if (!record) {
     return (
-      <div className="rounded-3xl border border-slate-200 bg-white p-6">
-        <p className="mb-4 text-slate-700">ยังไม่มีผลการวิเคราะห์ในเบราว์เซอร์นี้</p>
-        <Link href="/upload" className="font-semibold text-blue-800">เลือกภาพเพื่อวิเคราะห์</Link>
+      <div className="surface px-5 py-10 text-center sm:py-14">
+        <span className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-[var(--wash)] text-[var(--green)]">
+          <UIcon name="chart-histogram" size={24} />
+        </span>
+        <h2 className="text-xl font-bold">{id ? "ไม่พบผลของรายการนี้" : "ยังไม่มีผลการวิเคราะห์"}</h2>
+        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{id ? "ตรวจรายการที่บันทึกไว้ในประวัติของเบราว์เซอร์นี้" : "เลือกไฟล์ของคุณหรือใช้ภาพตัวอย่างเพื่อเริ่มต้น"}</p>
+        <Link href={id ? "/history" : "/upload"} className="action action--primary mt-4">{id ? "เปิดประวัติ" : "เลือกภาพเพื่อวิเคราะห์"} <UIcon name="arrow-right" /></Link>
       </div>
     );
   }
@@ -24,48 +32,35 @@ export default function AnalysisResult() {
   const locations = result.detected_locations ?? [];
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8" aria-live="polite">
-        <p className="break-all text-sm text-slate-600">{metadata.filename}</p>
-        <h2 className="text-2xl font-bold text-slate-950">
-          {count ? `พบ ${formatNumber(count, 0)} บริเวณที่ควรตรวจทาน` : "โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้"}
-        </h2>
-        <p className="text-sm leading-6 text-slate-700">
-          {count
-            ? `คะแนนโมเดลเฉลี่ย ${formatNumber(result.confidence)}% ใช้ประกอบการตรวจภาพ หนึ่งบริเวณอาจมีหลายแผง`
-            : "ลองตรวจว่าภาพครอบคลุมตำแหน่งที่ต้องการและเห็นรายละเอียดของแผงชัดเจน"}
-        </p>
-        {result.tiles_processed !== undefined && <p className="text-xs text-slate-600">ประมวลผลแล้ว {result.tiles_processed} ส่วนของภาพ</p>}
+    <div className="space-y-4 sm:space-y-6">
+      <section className="surface overflow-hidden">
+        <div className="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-6">
+          <div className="min-w-0">
+            <p className="break-all text-sm font-semibold text-[var(--green)]">{metadata.filename}</p>
+            <h2 className="mt-1 text-xl font-bold text-[var(--ink)] sm:text-2xl" aria-live="polite">
+              {count ? `พบ ${formatNumber(count, 0)} บริเวณที่ควรตรวจทาน` : "โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้"}
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+              {count
+                ? "เลือกบริเวณจากรายการเพื่อดูบนภาพ หนึ่งบริเวณอาจครอบคลุมหลายแผง"
+                : "ลองตรวจว่าภาพครอบคลุมตำแหน่งที่ต้องการและเห็นรายละเอียดของแผงชัดเจน"}
+            </p>
+          </div>
+          <Link href={record.id ? `/report?id=${encodeURIComponent(record.id)}` : "/report"} className="action action--primary"><UIcon name="document" />เปิดรายงาน</Link>
+        </div>
+        {count > 0 && (
+          <dl className="grid grid-cols-2 gap-3 border-t border-[var(--line)] bg-[var(--canvas)] px-4 py-3 sm:gap-5 sm:px-6">
+            <div><dt className="text-xs text-[var(--muted)]">คะแนนโมเดลเฉลี่ย</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(result.confidence)}%</dd></div>
+            <div><dt className="text-xs text-[var(--muted)]">พื้นที่ที่ตรวจพบ</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(result.detected_area_m2, 1)} <span className="text-sm font-medium">ตร.ม.</span></dd></div>
+          </dl>
+        )}
       </section>
 
-      <DetectionImageViewer key={result.result_image} metadata={metadata} result={result} />
+      <DetectionImageViewer key={result.result_image} metadata={metadata} result={result} LocationTable={ReportLocationTable} showEnergy={count > 0} />
 
-      {count > 0 && (
-        <details className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
-          <summary className="cursor-pointer font-semibold text-slate-950">พื้นที่และประมาณการพลังงาน</summary>
-          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-            {[
-              ["พื้นที่ตรวจพบ", `${formatNumber(result.detected_area_m2, 1)} ตร.ม.`],
-              ["กำลังติดตั้งโดยประมาณ", `${formatNumber(result.capacity_kwp, 1)} kWp`],
-              ["พลังงานโดยประมาณ", `${formatNumber(result.daily_energy_kwh, 1)} kWh/วัน`],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-xl bg-slate-50 p-4">
-                <dt className="text-sm text-slate-700">{label}</dt>
-                <dd className="mt-1 font-semibold">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-4 text-sm leading-6 text-slate-600">
-            {result.area_method === "equal_area" ? "พื้นที่รวมคำนวณจากขอบเขตที่ตรวจพบบนระบบพิกัดรักษาพื้นที่" : "ผลเดิมใช้พื้นที่ขอบเขตในภาพคูณพื้นที่ต่อพิกเซล"}
-            {" "}ประมาณการใช้พื้นที่ 5.5 ตร.ม. ต่อ 1 kWp และพลังงาน 5 kWh ต่อ kWp ต่อวัน
-          </p>
-        </details>
-      )}
-
-      <div className="flex flex-wrap gap-3">
-        <Link href="/report" className="rounded-xl bg-blue-700 px-5 py-3 font-semibold text-white">เปิดรายงาน</Link>
-        <Link href="/upload" className="rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold">วิเคราะห์ไฟล์ใหม่</Link>
-        {locations.length === 0 && count > 0 && <p className="self-center text-sm text-slate-600">ผลเดิมไม่มีพิกัดรายบริเวณ</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Link href="/upload" className="action action--secondary">วิเคราะห์ไฟล์ใหม่</Link>
+        {locations.length === 0 && count > 0 && <p className="text-sm text-[var(--muted)]">ผลเดิมไม่มีพิกัดรายบริเวณ</p>}
       </div>
     </div>
   );

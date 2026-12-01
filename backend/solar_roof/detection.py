@@ -180,15 +180,17 @@ def detect_geotiff(saved_filename: str):
         # Estimate 1 kWp per 5.5 m² of detected area.
         capacity_kwp = detected_area_m2 / 5.5 if detected_area_m2 > 0 else 0
 
-        # Assume five equivalent peak-sun hours per day.
-        daily_energy_kwh = capacity_kwp * 5
 
-        save_preview_and_result_images(
+        label_bounds = save_preview_and_result_images(
             tif_path=tif_path,
             input_preview_path=input_preview_path,
             result_image_path=result_image_path,
             detections=detections,
         )
+        for location in detected_locations:
+            bounds_for_label = label_bounds.get(location["region_id"])
+            if bounds_for_label is not None:
+                location["label_bbox_pixel"] = bounds_for_label
 
         # Keep detailed shapes out of localStorage and load them only in the image viewer.
         with region_geometry_path.open("w", encoding="utf-8") as file:
@@ -232,7 +234,6 @@ def detect_geotiff(saved_filename: str):
             "area_method": "equal_area",
             "detected_area_m2": round(detected_area_m2, 2),
             "capacity_kwp": round(capacity_kwp, 2),
-            "daily_energy_kwh": round(daily_energy_kwh, 2),
             "detected_locations": detected_locations,
             "input_preview": f"/outputs/{input_preview_name}",
             "result_image": f"/outputs/{result_image_name}",
@@ -240,8 +241,7 @@ def detect_geotiff(saved_filename: str):
             "calculation": {
                 "area_formula": "sum of mask polygon areas in a local equal-area projection",
                 "capacity_formula": "detected_area_m2 / 5.5",
-                "energy_formula": "capacity_kwp × 5",
-                "note": "ค่ากำลังผลิตและพลังงานเป็นการประมาณเบื้องต้น",
+                "note": "กำลังติดตั้งเป็นค่าประมาณจากพื้นที่ ระบบใช้ PVGIS เพื่อประมาณพลังงาน",
             },
         }
 

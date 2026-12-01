@@ -1,30 +1,27 @@
 import type { Metadata } from "next";
+import "@flaticon/flaticon-uicons/css/regular/rounded.css";
 import "./globals.css";
-import Sidebar from "@/components/layout/sidebar";
 import Navbar from "@/components/layout/navbar";
 
 export const metadata: Metadata = {
   title: "Solar Roof AI",
-  description: "GeoTIFF Solar Rooftop Detection System",
+  description: "ตรวจหาแผงโซลาร์เซลล์จากภาพถ่ายทางอากาศ ตรวจทานตำแหน่ง และจัดทำรายงานจากไฟล์ GeoTIFF",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="th">
-      <body className="bg-slate-50 text-slate-900">
-        <div className="flex min-h-screen flex-col bg-slate-50 lg:flex-row print:block print:min-h-0">
-          <Sidebar />
-
-          <div className="flex min-w-0 flex-1 flex-col print:block">
-            <Navbar />
-
-            <main className="flex-1 px-4 py-6 sm:px-6 lg:px-10 print:p-0">{children}</main>
+      <body>
+        <a href="#main-content" className="no-print skip-link">ข้ามไปเนื้อหาหลัก</a>
+        <Navbar />
+        <main id="main-content" tabIndex={-1} className="site-shell py-5 sm:py-8 lg:py-10 print:max-w-none print:p-0">
+          {children}
+        </main>
+        <footer className="no-print border-t border-[var(--line)]">
+          <div className="site-shell py-4 text-xs text-[var(--muted)]">
+            ไอคอน UIcons โดย <a className="rounded underline underline-offset-2" href="https://www.flaticon.com/uicons" target="_blank" rel="noreferrer">Flaticon</a>
           </div>
-        </div>
+        </footer>
       </body>
     </html>
   );

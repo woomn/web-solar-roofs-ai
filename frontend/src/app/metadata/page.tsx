@@ -3,11 +3,11 @@ import WorkflowSteps from "@/components/layout/workflow-steps";
 
 export default function MetadataPage() {
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="workspace space-y-5 sm:space-y-6">
       <WorkflowSteps current={2} />
       <header>
-        <h1 className="text-2xl font-bold text-slate-950 sm:text-4xl">ตรวจข้อมูลภาพ</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">ดูว่าไฟล์พร้อมสำหรับการตรวจจับและตรวจสอบคำเตือนก่อนเริ่ม</p>
+        <h1 className="page-heading">ตรวจข้อมูลภาพ</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-7 text-[var(--muted)] sm:text-base">ดูว่าไฟล์พร้อมสำหรับการตรวจจับและตรวจสอบคำเตือนก่อนเริ่ม</p>
       </header>
       <MetadataResult />
     </div>

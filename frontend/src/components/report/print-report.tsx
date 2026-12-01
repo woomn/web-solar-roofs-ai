@@ -1,6 +1,7 @@
 import Image from "next/image";
 
 import { outputUrl } from "@/lib/analysis/api";
+import { areaPerKwp, defaultMount, pvgisMonths, pvgisTotals, regionalProduction, type PvgisResults } from "@/lib/analysis/pvgis";
 import { areaFormula, formatAnalysisDate, formatNumber } from "@/lib/analysis/formatters";
 import type { DetectedLocation, DetectionResult, GeoTiffAnalysis } from "@/lib/analysis/types";
 
@@ -11,6 +12,7 @@ export default function PrintReport({
   locations,
   analyzedAt,
   imageStatus,
+  pvgis,
 }: {
   metadata: GeoTiffAnalysis;
   result: DetectionResult;
@@ -18,7 +20,11 @@ export default function PrintReport({
   locations: DetectedLocation[];
   analyzedAt: string | null;
   imageStatus: "loading" | "ready" | "error";
+  pvgis: PvgisResults;
 }) {
+  const regional = regionalProduction(locations, pvgis.regions);
+  const energyEstimates = pvgisTotals(regional ?? undefined);
+  const mount = pvgis.site?.settings ?? defaultMount;
   const crsText = metadata.metadata.crs_epsg
     ? `EPSG:${metadata.metadata.crs_epsg}`
     : (metadata.metadata.crs ?? "Unknown");
@@ -117,8 +123,7 @@ export default function PrintReport({
           โดยใช้สมมติฐานพื้นที่ 5.5 ตารางเมตรต่อ 1 kWp
           ระบบประเมินกำลังผลิตติดตั้งได้ประมาณ{" "}
           {formatNumber(result.capacity_kwp, 2)} kWp
-          และประเมินพลังงานไฟฟ้าที่คาดว่าจะผลิตได้ต่อวันประมาณ{" "}
-          {formatNumber(result.daily_energy_kwh, 2)} kWh/day
+          {regional && ` ผลผลิตจาก PVGIS รวมจาก ${regional.count} ใน ${locations.length} บริเวณ`}
         </p>
 
         <div className="official-summary-box">
@@ -162,8 +167,13 @@ export default function PrintReport({
 
             <tr>
               <td style={{ textAlign: "center" }}>5</td>
-              <td>พลังงานไฟฟ้าที่คาดว่าจะผลิตได้ต่อวัน</td>
-              <td>{formatNumber(result.daily_energy_kwh, 2)} kWh/day</td>
+              <td>พลังงานไฟฟ้าโดยประมาณจาก PVGIS</td>
+              <td>
+                {!energyEstimates.length && "ยังไม่ได้คำนวณ"}
+                {energyEstimates.map(({ period, kwh }) => (
+                  <div key={period}>{formatNumber(kwh)} kWh/{period}</div>
+                ))}
+              </td>
             </tr>
 
             <tr>
@@ -287,13 +297,15 @@ export default function PrintReport({
         </p>
 
         <p className="official-paragraph">
-          วิธีคำนวณพื้นที่คือ {areaFormula(result)} จากนั้นนำพื้นที่ไปประมาณกำลังติดตั้งและพลังงานไฟฟ้าต่อวัน
-          โดยใช้สมมติฐานเบื้องต้นดังต่อไปนี้
+          วิธีคำนวณพื้นที่คือ {areaFormula(result)} จากนั้นนำพื้นที่ไปประมาณกำลังติดตั้งสำหรับคำนวณพลังงานด้วย PVGIS
         </p>
 
         <ul className="official-list">
           <li>พื้นที่ติดตั้งโดยประมาณ 5.5 ตารางเมตร ต่อ 1 kWp</li>
-          <li>ค่า specific yield โดยประมาณ 5 kWh/kWp/day</li>
+          {regional && <li>PVGIS ใช้มุมเอียง {mount.angle}° ทิศทางแผง {mount.aspect}° และการสูญเสีย {mount.loss}%</li>}
+          {regional && <li>ผลผลิตรวมจาก PVGIS คือผลรวมของบริเวณที่คำนวณสำเร็จโดยใช้พิกัดและกำลังติดตั้งของแต่ละบริเวณ
+            {regional.period ? ` อ้างอิงข้อมูล ค.ศ. ${regional.period.from}–${regional.period.to}` : ""}
+          </li>}
           <li>
             Region หมายถึงพื้นที่หรือ mask ที่โมเดลตรวจพบ
             ไม่ใช่จำนวนแผงโซลาร์เซลล์จริงแบบแยกแผง
@@ -350,9 +362,9 @@ export default function PrintReport({
                 <th>Region</th>
                 <th>Confidence</th>
                 <th>Area</th>
-                <th>Center Pixel</th>
                 <th>Latitude</th>
                 <th>Longitude</th>
+                {regional && <th>PVGIS (kWh/ปี)</th>}
               </tr>
             </thead>
 
@@ -369,11 +381,6 @@ export default function PrintReport({
                     {formatNumber(location.area_m2, 2)} m²
                   </td>
 
-                  <td>
-                    x={formatNumber(location.center_pixel.x, 2)}, y=
-                    {formatNumber(location.center_pixel.y, 2)}
-                  </td>
-
                   <td style={{ textAlign: "right" }}>
                     {location.latitude !== null
                       ? formatNumber(location.latitude, 7)
@@ -385,6 +392,9 @@ export default function PrintReport({
                       ? formatNumber(location.longitude, 7)
                       : "N/A"}
                   </td>
+                  {regional && <td style={{ textAlign: "right" }}>
+                    {pvgis.regions[location.region_id] ? formatNumber(pvgis.regions[location.region_id].estimate.yearlyKwh) : "—"}
+                  </td>}
                 </tr>
               ))}
             </tbody>
@@ -417,23 +427,51 @@ export default function PrintReport({
 
             <tr>
               <td>กำลังผลิตติดตั้งโดยประมาณ</td>
-              <td>Detected Area ÷ 5.5 m²/kWp</td>
+              <td>พื้นที่ที่ตรวจพบ ÷ {areaPerKwp} ตร.ม./kWp</td>
               <td>{formatNumber(result.capacity_kwp, 2)} kWp</td>
             </tr>
 
-            <tr>
-              <td>พลังงานไฟฟ้าต่อวันโดยประมาณ</td>
-              <td>Capacity × 5 kWh/kWp/day</td>
-              <td>{formatNumber(result.daily_energy_kwh, 2)} kWh/day</td>
-            </tr>
+            {energyEstimates.map(({ period, label, kwh }) => (
+              <tr key={period}>
+                <td>พลังงานไฟฟ้า{label}โดยประมาณ</td>
+                <td>ประมาณการจาก PVGIS</td>
+                <td>{formatNumber(kwh)} kWh/{period}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
 
+        {regional && (
+          <table className="official-table official-monthly-table">
+            <caption>
+              พลังงานที่คาดว่าจะผลิตได้รายเดือนจาก PVGIS ({regional.count} จาก {detectedRegionCount} บริเวณ)
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">เดือน</th>
+                <th scope="col">พลังงาน (kWh)</th>
+                <th scope="col">เดือน</th>
+                <th scope="col">พลังงาน (kWh)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {regional.monthly.slice(0, 6).map(({ month, kwh }, index) => (
+                <tr key={month}>
+                  <td>{pvgisMonths[month - 1]}</td>
+                  <td>{formatNumber(kwh)}</td>
+                  <td>{pvgisMonths[month + 5]}</td>
+                  <td>{formatNumber(regional.monthly[index + 6].kwh)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
         <div className="official-note">
           หมายเหตุ:
-          ค่ากำลังผลิตติดตั้งและพลังงานไฟฟ้าต่อวันเป็นการประมาณเบื้องต้น
-          โดยอาศัยสมมติฐานพื้นที่ 5.5 ตารางเมตรต่อ 1 kWp และค่า specific yield 5
-          kWh/kWp/day ผลลัพธ์นี้ไม่ใช่การประเมินทางวิศวกรรมเต็มรูปแบบ
+          ค่ากำลังผลิตติดตั้งและพลังงานไฟฟ้าเป็นการประมาณเบื้องต้น
+          พื้นที่ {areaPerKwp} ตารางเมตรต่อ 1 kWp ใช้ประมาณกำลังติดตั้ง
+          และผลผลิตจาก PVGIS ขึ้นอยู่กับพิกัดและค่าระบบที่ใช้คำนวณ
           และไม่ควรใช้แทนการสำรวจภาคสนามหรือการออกแบบระบบผลิตไฟฟ้าจริง
         </div>
       </section>

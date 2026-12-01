@@ -1,15 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDropzone, type FileRejection } from "react-dropzone";
-import { FileCheck2, Upload } from "lucide-react";
+import UIcon from "@/components/ui/uicon";
 import { solarRequest } from "@/lib/analysis/api";
-import { writePending } from "@/lib/analysis/storage";
+import { formatNumber } from "@/lib/analysis/formatters";
+import { readPending, useStorageReady, writePending } from "@/lib/analysis/storage";
 import type { GeoTiffAnalysis, UploadRequirements } from "@/lib/analysis/types";
 
 export default function UploadBox() {
   const router = useRouter();
+  const storageReady = useStorageReady();
+  const pending = storageReady ? readPending() : null;
   const [file, setFile] = useState<File | null>(null);
   const [requirements, setRequirements] = useState<UploadRequirements | null>(null);
   const [loading, setLoading] = useState<"upload" | "sample" | null>(null);
@@ -25,6 +29,7 @@ export default function UploadBox() {
 
   const onDrop = useCallback((files: File[], rejected: FileRejection[]) => {
     if (rejected.length) {
+      setFile(null);
       setError(rejected.some(({ errors }) => errors.some(({ code }) => code === "too-many-files"))
         ? "เลือกได้ครั้งละหนึ่งไฟล์"
         : "กรุณาเลือกไฟล์ GeoTIFF ที่ลงท้ายด้วย .tif หรือ .tiff");
@@ -36,7 +41,7 @@ export default function UploadBox() {
     }
   }, []);
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive, inputRef } = useDropzone({
     onDrop,
     accept: { "image/tiff": [".tif", ".tiff"], "application/octet-stream": [".tif", ".tiff"] },
     multiple: false,
@@ -44,6 +49,12 @@ export default function UploadBox() {
     noClick: true,
     noKeyboard: true,
   });
+
+  function clearFile() {
+    setFile(null);
+    setError("");
+    if (inputRef.current) inputRef.current.value = "";
+  }
 
   async function checkFile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,7 +74,7 @@ export default function UploadBox() {
       try {
         writePending(data);
       } catch {
-        throw new Error("เบราว์เซอร์บันทึกงานนี้ไม่ได้ กรุณาเปิดใช้พื้นที่จัดเก็บแล้วลองใหม่");
+        throw new Error("เบราว์เซอร์บันทึกงานนี้ไม่ได้ กรุณาตรวจการตั้งค่าพื้นที่จัดเก็บแล้วลองใหม่");
       }
       router.push("/metadata");
     } catch (failure) {
@@ -74,39 +85,71 @@ export default function UploadBox() {
   }
 
   return (
-    <form onSubmit={checkFile} className="space-y-5" aria-busy={Boolean(loading)}>
-      <div {...getRootProps()} className={`rounded-3xl border-2 border-dashed p-6 text-center sm:p-12 ${isDragActive ? "border-blue-600 bg-blue-50" : "border-slate-300 bg-white"}`}>
-        {file ? <FileCheck2 className="mx-auto mb-4 h-9 w-9 text-emerald-700" aria-hidden="true" /> : <Upload className="mx-auto mb-4 h-9 w-9 text-blue-700" aria-hidden="true" />}
-        <p className="break-all text-lg font-semibold text-slate-950">{file ? file.name : "ลากไฟล์ GeoTIFF มาวางที่นี่"}</p>
-        <p className="mt-1 text-sm text-slate-600">
-          {file ? `${(file.size / 1024 / 1024).toLocaleString("th-TH", { maximumFractionDigits: 2 })} MB` : "รองรับ .tif และ .tiff ครั้งละหนึ่งไฟล์"}
-        </p>
-        <label className="relative mt-5 inline-flex cursor-pointer rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-900 focus-within:ring-2 focus-within:ring-blue-600">
-          {file ? "เลือกไฟล์อื่น" : "เลือกไฟล์ GeoTIFF"}
-          <input {...getInputProps({ style: undefined, className: "sr-only", "aria-describedby": "file-requirements" })} />
-        </label>
-        {error && <p role="alert" className="mt-4 whitespace-pre-line text-sm font-medium text-red-800">{error}</p>}
-      </div>
+    <form onSubmit={checkFile} className="space-y-4" aria-busy={Boolean(loading)}>
+      {pending && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--wash)] px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[var(--pine)]">มีงานที่ยังไม่ได้ตรวจจับ</p>
+            <p className="break-all text-sm text-[var(--muted)]">{pending.filename}</p>
+          </div>
+          <Link href="/metadata" className="action action--secondary">ทำงานต่อ <UIcon name="arrow-right" /></Link>
+        </div>
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.43fr)]">
+        <section aria-label="อัปโหลดไฟล์ GeoTIFF" className="surface p-4 sm:p-6">
+          <div {...getRootProps()} className={`rounded-xl border-2 border-dashed px-4 py-8 text-center transition sm:px-6 sm:py-11 ${isDragActive ? "border-[var(--green)] bg-[var(--wash)]" : "border-[var(--line)] bg-[var(--canvas)]"}`}>
+            <div className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-white text-[var(--green)] shadow-sm">
+              {file ? <UIcon name="check-circle" size={24} /> : <UIcon name="cloud-upload" size={24} />}
+            </div>
+            <p className="break-all text-base font-bold text-[var(--ink)] sm:text-lg">{file ? file.name : "ลากไฟล์ GeoTIFF มาวางที่นี่"}</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              {file ? `${formatNumber(file.size / 1024 / 1024, 2)} MB` : "รองรับ .tif และ .tiff ครั้งละหนึ่งไฟล์"}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <label className={`action action--secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-700 ${loading ? "cursor-not-allowed opacity-50" : ""}`}>
+                {file ? "เลือกไฟล์อื่น" : "เลือกไฟล์ GeoTIFF"}
+                <input {...getInputProps({ style: undefined, className: "sr-only", disabled: Boolean(loading), "aria-describedby": "file-requirements" })} />
+              </label>
+              {file && (
+                <button type="button" disabled={Boolean(loading)} onClick={clearFile} className="action action--secondary" aria-label="ล้างไฟล์ที่เลือก">
+                  <UIcon name="cross-small" />
+                </button>
+              )}
+            </div>
+          </div>
+          {error && <p role="alert" className="mt-4 whitespace-pre-line rounded-xl bg-red-50 p-3 text-sm leading-6 font-medium text-red-900">{error}</p>}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={!file || Boolean(loading)} className="action action--primary">
+              {loading === "upload" ? <UIcon name="spinner" className="motion-safe:animate-spin" /> : <UIcon name="arrow-right" />}
+              {loading === "upload" ? "กำลังตรวจไฟล์…" : "ตรวจข้อมูลภาพ"}
+            </button>
+            {loading && <span role="status" className="text-sm text-[var(--muted)]">กำลังตรวจข้อมูลภาพ กรุณารอ</span>}
+          </div>
+        </section>
 
-      <div id="file-requirements" className="space-y-1 text-sm leading-6 text-slate-600">
-        {requirements ? (
-          <>
-            <p>กว้างและสูง {requirements.min_size.toLocaleString()}–{requirements.max_size.toLocaleString()} px · อย่างน้อย {requirements.min_bands} bands (RGB) · ระบบพิกัดแบบ Projected CRS เช่น UTM</p>
-            <p>GSD ไม่เกิน {requirements.max_gsd} เมตร/พิกเซล ค่าต่ำกว่า {requirements.recommended_min_gsd} ยังใช้ได้และจะแสดงคำเตือน</p>
-          </>
-        ) : <p>ระบบจะตรวจขนาดภาพ ระบบพิกัด และความละเอียดเมื่อส่งไฟล์</p>}
+        <aside className="surface space-y-5 p-4 sm:p-5">
+          <div id="file-requirements">
+            <h2 className="font-bold text-[var(--ink)]">ไฟล์ที่รองรับ</h2>
+            {requirements ? (
+              <dl className="mt-3 space-y-3 text-sm">
+                <div><dt className="font-semibold text-[var(--ink)]">ขนาดภาพ</dt><dd className="text-[var(--muted)]">{formatNumber(requirements.min_size, 0)}–{formatNumber(requirements.max_size, 0)} พิกเซลต่อด้าน</dd></div>
+                <div><dt className="font-semibold text-[var(--ink)]">สีและระบบพิกัด</dt><dd className="text-[var(--muted)]">อย่างน้อย {requirements.min_bands} แถบสำหรับ RGB และระบบพิกัดแบบฉาย เช่น UTM</dd></div>
+                <div><dt className="font-semibold text-[var(--ink)]">ความละเอียด (GSD)</dt><dd className="text-[var(--muted)]">ไม่เกิน {requirements.max_gsd} เมตร/พิกเซล ค่าต่ำกว่า {requirements.recommended_min_gsd} ใช้ได้พร้อมคำเตือน</dd></div>
+              </dl>
+            ) : <p className="mt-2 text-sm leading-6 text-[var(--muted)]">ระบบตรวจขนาดภาพ ระบบพิกัด และความละเอียดหลังส่งไฟล์</p>}
+          </div>
+          {requirements?.sample_available && (
+            <div className="border-t border-[var(--line)] pt-4">
+              <h2 className="font-bold text-[var(--ink)]">ยังไม่มีไฟล์?</h2>
+              <p className="mt-1 text-sm leading-6 text-[var(--muted)]">ใช้ภาพที่เตรียมไว้เพื่อทดลองขั้นตอนทั้งหมด</p>
+              <button type="button" onClick={() => loadMetadata("sample")} disabled={Boolean(loading)} className="action action--secondary mt-3 w-full">
+                <UIcon name="picture" />
+                {loading === "sample" ? "กำลังเปิดภาพตัวอย่าง…" : "ลองด้วยภาพตัวอย่าง"}
+              </button>
+            </div>
+          )}
+        </aside>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <button type="submit" disabled={!file || Boolean(loading)} className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
-          {loading === "upload" ? "กำลังตรวจไฟล์…" : "ตรวจข้อมูลภาพ"}
-        </button>
-        {requirements?.sample_available && (
-          <button type="button" onClick={() => loadMetadata("sample")} disabled={Boolean(loading)} className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50">
-            {loading === "sample" ? "กำลังเปิดภาพตัวอย่าง…" : "ลองด้วยภาพตัวอย่าง"}
-          </button>
-        )}
-      </div>
-      {loading && <span role="status" className="sr-only">กำลังตรวจข้อมูลภาพ กรุณารอ</span>}
     </form>
   );
 }

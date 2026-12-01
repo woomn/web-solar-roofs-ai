@@ -86,6 +86,53 @@ def draw_region_labels(draw, image_size, regions, font):
         draw.rounded_rectangle(rect, radius=4, fill=(15, 23, 42, 255))
         draw.text((left + 6 - text_x, top + 4 - text_y), label, fill="white", font=font)
 
+    return labels
+
+
+def measure_region_labels(image_size, original_size, boxes, draw, font):
+    x_scale = image_size[0] / original_size[0]
+    y_scale = image_size[1] / original_size[1]
+    regions = []
+    for region_id, (x1, y1, x2, y2) in boxes:
+        label = f"#{region_id}"
+        text_box = draw.textbbox((0, 0), label, font=font)
+        regions.append((
+            label, (x1 * x_scale, y1 * y_scale, x2 * x_scale, y2 * y_scale),
+            text_box[2] - text_box[0] + 12, text_box[3] - text_box[1] + 8, text_box,
+        ))
+    return regions
+
+
+def region_label_font():
+    try:
+        return ImageFont.load_default(size=16)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def original_label_bounds(labels, image_size, original_size):
+    x_scale = image_size[0] / original_size[0]
+    y_scale = image_size[1] / original_size[1]
+    return {
+        int(label.removeprefix("#")): [
+            left / x_scale, top / y_scale, (right + 1) / x_scale, (bottom + 1) / y_scale,
+        ]
+        for label, _, (left, top, right, bottom), _ in labels
+    }
+
+
+def recover_label_bounds(result_path, shapes, original_size):
+    with Image.open(result_path) as image:
+        image_size = image.size
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+    boxes = []
+    for region_id, polygon in sorted(shapes.items(), key=lambda item: int(item[0])):
+        xs, ys = zip(*polygon)
+        boxes.append((region_id, (min(xs), min(ys), max(xs), max(ys))))
+    regions = measure_region_labels(image_size, original_size, boxes, draw, region_label_font())
+    labels = layout_region_labels(regions, image_size)
+    return original_label_bounds(labels, image_size, original_size)
+
 
 def save_preview_and_result_images(
     tif_path: Path,
@@ -93,7 +140,7 @@ def save_preview_and_result_images(
     result_image_path: Path,
     detections,
 ):
-    """Render a clean overview with translucent masks and numbered callouts."""
+    """Render preview images and return label bounds in original image pixels."""
     with rasterio.open(tif_path) as src:
         rgb = read_rgb_from_geotiff(src)
         width = src.width
@@ -141,21 +188,11 @@ def save_preview_and_result_images(
 
     overlay = overlay.resize(preview.size, resample_filter)
     draw = ImageDraw.Draw(overlay)
-    try:
-        font = ImageFont.load_default(size=16)
-    except TypeError:
-        font = ImageFont.load_default()
-
-    regions = []
-    for region_id, item in enumerate(detections, start=1):
-        x1, y1, x2, y2 = item["bbox"]
-        label = f"#{region_id}"
-        text_box = draw.textbbox((0, 0), label, font=font)
-        label_width = text_box[2] - text_box[0] + 12
-        label_height = text_box[3] - text_box[1] + 8
-        regions.append((label, (x1 * x_scale, y1 * y_scale, x2 * x_scale, y2 * y_scale),
-                        label_width, label_height, text_box))
-
-    draw_region_labels(draw, preview.size, regions, font)
+    font = region_label_font()
+    boxes = [(region_id, item["bbox"]) for region_id, item in enumerate(detections, start=1)]
+    regions = measure_region_labels(preview.size, image.size, boxes, draw, font)
+    labels = draw_region_labels(draw, preview.size, regions, font)
     result = Image.alpha_composite(preview.convert("RGBA"), overlay).convert("RGB")
     result.save(result_image_path, quality=95)
+
+    return original_label_bounds(labels, preview.size, image.size)

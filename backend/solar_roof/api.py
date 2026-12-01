@@ -1,12 +1,13 @@
 """HTTP endpoints and request validation."""
 
+import json
 import logging
 import os
 import shutil
 import uuid
 
 import rasterio
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from .config import (
@@ -15,6 +16,7 @@ from .config import (
     MIN_BANDS,
     MIN_SIZE,
     MODEL_PATH,
+    OUTPUT_DIR,
     RECOMMENDED_MIN_GSD,
     SAMPLE_PATH,
     TILE_SIZE,
@@ -24,6 +26,7 @@ from .config import (
 from .detection import detect_geotiff as run_detection
 from .geometry import equal_area_crs, image_ground_area
 from .geotiff import is_geotiff, metric_resolution, validate_metadata
+from .preview import recover_label_bounds
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -176,3 +179,16 @@ class DetectRequest(BaseModel):
 @router.post("/detect-geotiff")
 def detect_geotiff(request: DetectRequest):
     return run_detection(request.saved_filename)
+
+
+@router.get("/region-labels/{output_id}")
+def region_labels(
+    output_id: uuid.UUID,
+    width: int = Query(ge=MIN_SIZE, le=MAX_SIZE),
+    height: int = Query(ge=MIN_SIZE, le=MAX_SIZE),
+):
+    try:
+        shapes = json.loads((OUTPUT_DIR / f"{output_id}_regions.json").read_text())
+        return recover_label_bounds(OUTPUT_DIR / f"{output_id}_result.jpg", shapes, (width, height))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="ไม่พบข้อมูลตำแหน่งป้าย") from None

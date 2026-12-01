@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import UUID
 
 import numpy as np
 from fastapi import HTTPException, UploadFile
@@ -41,6 +42,7 @@ class AnalysisWorkflowTests(unittest.TestCase):
         self.upload_dir.mkdir()
         self.output_dir.mkdir()
         self.enterContext(patch.object(api, "UPLOAD_DIR", self.upload_dir))
+        self.enterContext(patch.object(api, "OUTPUT_DIR", self.output_dir))
         self.enterContext(patch.object(detection, "UPLOAD_DIR", self.upload_dir))
         self.enterContext(patch.object(detection, "OUTPUT_DIR", self.output_dir))
 
@@ -51,7 +53,7 @@ class AnalysisWorkflowTests(unittest.TestCase):
     def test_api_routes_remain_available(self):
         self.assertEqual(
             set(app.openapi()["paths"]),
-            {"/", "/requirements", "/analyze-geotiff", "/sample-geotiff", "/detect-geotiff"},
+            {"/", "/requirements", "/analyze-geotiff", "/sample-geotiff", "/detect-geotiff", "/region-labels/{output_id}"},
         )
         self.assertIn("/outputs", {route.path for route in app.routes if isinstance(route, Mount)})
 
@@ -91,8 +93,16 @@ class AnalysisWorkflowTests(unittest.TestCase):
         self.assertEqual(result["panel_count"], result["region_count"])
         self.assertGreater(result["detected_area_m2"], 0)
         self.assertEqual(result["detected_locations"][0]["center_pixel"], {"x": 16.0, "y": 18.0})
+        left, top, right, bottom = result["detected_locations"][0]["label_bbox_pixel"]
+        self.assertTrue(0 <= left < right <= result["image_width"])
+        self.assertTrue(0 <= top < bottom <= result["image_height"])
         region_data = self.output_dir / Path(result["region_geometry"]).name
         self.assertEqual(json.loads(region_data.read_text()), {"1": mask.tolist()})
+        output_id = UUID(region_data.name.removesuffix("_regions.json"))
+        self.assertEqual(
+            api.region_labels(output_id, result["image_width"], result["image_height"]),
+            {1: [left, top, right, bottom]},
+        )
         for field in ("input_preview", "result_image"):
             path = self.output_dir / Path(result[field]).name
             self.assertTrue(path.read_bytes().startswith(b"\xff\xd8"))
