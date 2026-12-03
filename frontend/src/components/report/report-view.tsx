@@ -6,6 +6,7 @@ import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
 import PvgisSeasonalChart from "@/components/analysis/pvgis-seasonal-chart";
+import ElectricitySavingsPanel from "@/components/report/electricity-savings-panel";
 import PrintReport from "@/components/report/print-report";
 import DetailPanel from "@/components/ui/detail-panel";
 import { outputUrl } from "@/lib/analysis/api";
@@ -49,6 +50,9 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
             </div>
             <div className="space-y-2">
               <div className="flex flex-wrap gap-2">
+                <a href="#electricity-savings" className="action action--secondary">
+                  <UIcon name="bolt" /> เปรียบเทียบค่าไฟ
+                </a>
                 <Link href={reviewHref} className="action action--secondary">
                   <UIcon name="arrow-left" /> กลับไปหน้าผลตรวจจับ
                 </Link>
@@ -87,6 +91,14 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
         {detectedRegionCount > 0 && (
           <PvgisSeasonalChart resultImage={result.result_image} locations={locations} estimate={production} />
         )}
+
+        <ElectricitySavingsPanel
+          key={result.result_image}
+          resultImage={result.result_image}
+          months={production?.monthly}
+          calculatedCount={calculatedCount}
+          detectedRegionCount={detectedRegionCount}
+        />
 
         <figure className="surface space-y-3 p-4 sm:p-6">
           <figcaption>

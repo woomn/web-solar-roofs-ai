@@ -32,7 +32,7 @@ export default function EnergyEstimatePanel({ result, ...regionControls }: Regio
   ];
 
   return (
-    <DetailPanel title="พื้นที่และประมาณการพลังงาน" description={energySummary} icon="bolt" defaultOpen>
+    <DetailPanel title="พื้นที่และประมาณการพลังงาน" description={energySummary} icon="bolt">
       <div className="space-y-4">
         {energy.length > 0 && <section className="rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-4 sm:p-5">
           <div>
@@ -42,7 +42,7 @@ export default function EnergyEstimatePanel({ result, ...regionControls }: Regio
           <ul className="mt-3 grid gap-2 sm:grid-cols-3">
             {energy.map(({ period, label, kwh }) => (
                 <li key={period} className="min-w-0 rounded-lg border border-[var(--line)] bg-white p-3 sm:p-4">
-                  <p className="text-sm font-semibold text-[var(--green)]">{label}</p>
+                  <p className="text-sm font-semibold text-[var(--accent)]">{label}</p>
                   <p className="my-1 flex flex-wrap items-baseline gap-x-1.5 text-[var(--ink)]">
                     <span className="min-w-0 break-words text-xl font-bold tabular-nums lg:text-2xl">{formatNumber(kwh)}</span>
                     <span className="text-xs font-medium text-[var(--muted)]">kWh</span>
@@ -66,8 +66,8 @@ export default function EnergyEstimatePanel({ result, ...regionControls }: Regio
           ))}
         </dl>
 
-        <details className="group/method rounded-xl border border-slate-200">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-teal-700 [&::-webkit-details-marker]:hidden">
+        <details open className="group/method rounded-xl border border-slate-200">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[var(--accent)] [&::-webkit-details-marker]:hidden">
             วิธีคำนวณพื้นที่และกำลังติดตั้ง
             <UIcon name="angle-down" className="text-slate-600 group-open/method:rotate-180" />
           </summary>

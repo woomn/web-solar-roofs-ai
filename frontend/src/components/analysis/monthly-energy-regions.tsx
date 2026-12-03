@@ -29,14 +29,14 @@ export default function MonthlyEnergyRegions({ estimates, locations, selectedId,
               aria-controls={viewerId}
               aria-pressed={id === selectedId}
               onClick={(event) => selectRegion(id, event.currentTarget)}
-              className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-lg bg-[var(--canvas)] px-3 py-2 text-left text-sm hover:bg-[var(--wash)] aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-[var(--green)]"
+              className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-lg bg-[var(--canvas)] px-3 py-2 text-left text-sm hover:bg-[var(--wash)] aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-[var(--accent)]"
             >
-              <span className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--green)]">
+              <span className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--accent)]">
                 <UIcon name="marker" /> บริเวณ #{id}
               </span>
               <span className="text-right font-semibold tabular-nums">{formatNumber(kwh)} kWh/ปี</span>
               <span aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
-                <span className="block h-full rounded-full bg-[var(--green)]" style={{ width: `${100 * (kwh / scale)}%` }} />
+                <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${100 * (kwh / scale)}%` }} />
               </span>
             </button>
           </li>

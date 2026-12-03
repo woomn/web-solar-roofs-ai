@@ -22,7 +22,7 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
     >
       <p className="mb-3 text-sm text-[var(--muted)]">
         กดหมายเลขบริเวณเพื่อซูมไปยังตำแหน่งบนภาพ
-        <span className="mt-1 block">ระบบทยอยคำนวณด้วย PVGIS โดยประมาณกำลังติดตั้งจากพื้นที่ ÷ {areaPerKwp} ตร.ม./kWp ใช้มุมเอียง {mount.angle}° ทิศทาง {mount.aspect}° และการสูญเสีย {mount.loss}%</span>
+        <span className="mt-1 block">ระบบทยอยคำนวณด้วย PVGIS โดยประมาณกำลังติดตั้งจากพื้นที่ ÷ {areaPerKwp} ตร.ม./kWp ใช้มุมเอียงที่ PVGIS แนะนำตามพิกัดของแต่ละบริเวณ ทิศทาง {mount.aspect === "0" ? "ทิศใต้" : `${mount.aspect}°`} และการสูญเสีย {mount.loss}%</span>
         <span className="mt-1 block md:hidden">เลื่อนตารางไปทางขวาเพื่อดูค่าพลังงาน</span>
       </p>
       <div className="overflow-hidden rounded-xl border border-[var(--line)]">
@@ -43,7 +43,7 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
               {locations.map((location) => (
                 <tr
                   key={location.region_id}
-                  className={location.region_id === selectedId ? "bg-teal-50" : "transition hover:bg-slate-50"}
+                  className={location.region_id === selectedId ? "bg-[var(--wash)]" : "transition hover:bg-slate-50"}
                 >
                   <td className="px-5 py-4 font-semibold text-slate-900">
                     <button
@@ -52,7 +52,7 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
                       aria-controls={viewerId}
                       aria-label={`ดูบริเวณ #${location.region_id} ในภาพ`}
                       aria-pressed={location.region_id === selectedId}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 font-semibold text-[var(--green)] hover:bg-[var(--canvas)] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--pine)]"
+                      className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 font-semibold text-[var(--accent)] hover:bg-[var(--canvas)] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--navy)]"
                     >
                       <UIcon name="marker" />
                       #{location.region_id}
@@ -97,8 +97,11 @@ function RegionProduction({ location, resultImage }: { location: DetectedLocatio
     return (
       <div>
         <strong className="tabular-nums">{formatNumber(production.yearlyKwh)}</strong>
+        {production.recommendedInclination !== undefined && (
+          <p className="mt-1 text-xs text-[var(--muted)]">มุมเอียงแนะนำ {formatNumber(production.recommendedInclination, 1)}°</p>
+        )}
         <details className="mt-1">
-          <summary className="cursor-pointer rounded text-xs font-semibold text-[var(--green)]">ดูรายเดือน (kWh)</summary>
+          <summary className="cursor-pointer rounded text-xs font-semibold text-[var(--accent)]">ดูรายเดือน (kWh)</summary>
           <dl className="mt-2 grid gap-1 text-xs tabular-nums">
             {production.monthly.map(({ month, kwh }) => (
               <div key={month} className="flex justify-between gap-2">
@@ -117,7 +120,7 @@ function RegionProduction({ location, resultImage }: { location: DetectedLocatio
 function ConfidenceBadge({ value }: { value: number }) {
   const badgeClass =
     value >= 70
-      ? "bg-emerald-50 text-emerald-700"
+      ? "bg-[var(--wash)] text-[var(--accent)]"
       : value >= 40
         ? "bg-amber-50 text-amber-700"
         : "bg-red-50 text-red-700";

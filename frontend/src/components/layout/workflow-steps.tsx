@@ -9,8 +9,8 @@ export default function WorkflowSteps({ current }: { current: 1 | 2 | 3 }) {
         const step = index + 1;
         return (
           <li key={label} aria-current={step === current ? "step" : undefined}
-            className={`flex min-h-14 min-w-0 items-center gap-2 px-2 py-2.5 text-xs sm:gap-3 sm:px-4 sm:text-sm ${step === current ? "font-bold text-[var(--green)]" : "font-medium text-[var(--muted)]"}`}>
-            <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs sm:size-7 ${step === current ? "bg-[var(--pine)] text-white" : step < current ? "bg-[var(--wash)] text-[var(--green)]" : "bg-[var(--canvas)] text-[var(--muted)]"}`}>
+            className={`flex min-h-14 min-w-0 items-center gap-2 px-2 py-2.5 text-xs sm:gap-3 sm:px-4 sm:text-sm ${step === current ? "font-bold text-[var(--accent)]" : "font-medium text-[var(--muted)]"}`}>
+            <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full text-xs sm:size-7 ${step === current ? "bg-[var(--navy)] text-white" : step < current ? "bg-[var(--wash)] text-[var(--accent)]" : "bg-[var(--canvas)] text-[var(--muted)]"}`}>
               {step < current ? <UIcon name="check" /> : step}
             </span>
             <span className="leading-snug">{label}</span>

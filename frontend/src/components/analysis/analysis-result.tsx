@@ -17,7 +17,7 @@ export default function AnalysisResult() {
   if (!record) {
     return (
       <div className="surface px-5 py-10 text-center sm:py-14">
-        <span className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-[var(--wash)] text-[var(--green)]">
+        <span className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-[var(--wash)] text-[var(--accent)]">
           <UIcon name="chart-histogram" size={24} />
         </span>
         <h2 className="text-xl font-bold">{id ? "ไม่พบผลของรายการนี้" : "ยังไม่มีผลการวิเคราะห์"}</h2>
@@ -30,13 +30,14 @@ export default function AnalysisResult() {
   const { metadata, detection: result } = record;
   const count = result.region_count ?? result.panel_count;
   const locations = result.detected_locations ?? [];
+  const reportHref = record.id ? `/report?id=${encodeURIComponent(record.id)}` : "/report";
 
   return (
     <div className="space-y-4 sm:space-y-6">
       <section className="surface overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-6">
           <div className="min-w-0">
-            <p className="break-all text-sm font-semibold text-[var(--green)]">{metadata.filename}</p>
+            <p className="break-all text-sm font-semibold text-[var(--accent)]">{metadata.filename}</p>
             <h2 className="mt-1 text-xl font-bold text-[var(--ink)] sm:text-2xl" aria-live="polite">
               {count ? `พบ ${formatNumber(count, 0)} บริเวณที่ควรตรวจทาน` : "โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้"}
             </h2>
@@ -46,7 +47,12 @@ export default function AnalysisResult() {
                 : "ลองตรวจว่าภาพครอบคลุมตำแหน่งที่ต้องการและเห็นรายละเอียดของแผงชัดเจน"}
             </p>
           </div>
-          <Link href={record.id ? `/report?id=${encodeURIComponent(record.id)}` : "/report"} className="action action--primary"><UIcon name="document" />เปิดรายงาน</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={reportHref} className="action action--primary"><UIcon name="document" />เปิดรายงาน</Link>
+            <Link href={`${reportHref}#electricity-savings`} className="action action--secondary">
+              <UIcon name="bolt" /> เปรียบเทียบค่าไฟ
+            </Link>
+          </div>
         </div>
         {count > 0 && (
           <dl className="grid grid-cols-2 gap-3 border-t border-[var(--line)] bg-[var(--canvas)] px-4 py-3 sm:gap-5 sm:px-6">

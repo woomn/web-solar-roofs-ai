@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
 import type { AnalysisRecord, DetectionResult, GeoTiffAnalysis } from "./types";
+import type { ElectricityCosts, MonthlyElectricityCosts } from "./electricity-savings";
 import type { PvgisResults } from "./pvgis";
 
 const latestKey = "solar_latest_analysis";
 const pendingKey = "solar_pending_geotiff";
 const historyKey = "solar_analysis_history";
 const pvgisKey = "solar_pvgis_results";
+const electricityCostsKey = "solar_electricity_costs";
 const storageChanged = "solar-storage-changed";
 
 function subscribeToStorage(listener: () => void) {
@@ -46,7 +48,12 @@ export function readHistory(): AnalysisRecord[] {
 }
 
 export function readPvgis(resultImage: string): PvgisResults {
-  return readStored<Record<string, PvgisResults>>(pvgisKey)?.[resultImage] ?? { regions: {} };
+  const saved = readStored<Record<string, PvgisResults>>(pvgisKey)?.[resultImage];
+  if (!saved) return { regions: {} };
+  // Fixed-angle results must not be combined with the recommended-angle estimate.
+  const regions = Object.fromEntries(Object.entries(saved.regions)
+    .filter(([, run]) => Number.isFinite(run.estimate.recommendedInclination)));
+  return { ...saved, regions };
 }
 
 export function writePvgis(resultImage: string, update: (current: PvgisResults) => PvgisResults) {
@@ -55,6 +62,17 @@ export function writePvgis(resultImage: string, update: (current: PvgisResults) 
   const entries = Object.entries(stored).filter(([image]) => image !== resultImage);
   localStorage.setItem(pvgisKey, JSON.stringify(Object.fromEntries([...entries.slice(-20), [resultImage, latest]])));
   window.dispatchEvent(new Event(storageChanged));
+}
+
+export function readElectricityCosts(resultImage: string): MonthlyElectricityCosts {
+  return readStored<Record<string, MonthlyElectricityCosts>>(electricityCostsKey)?.[resultImage] ?? {};
+}
+
+export function saveElectricityCosts(resultImage: string, month: number, costs: ElectricityCosts) {
+  const stored = readStored<Record<string, MonthlyElectricityCosts>>(electricityCostsKey) ?? {};
+  const earlier = Object.entries(stored).filter(([image]) => image !== resultImage);
+  const months = { ...stored[resultImage], [month]: costs };
+  localStorage.setItem(electricityCostsKey, JSON.stringify(Object.fromEntries([...earlier.slice(-20), [resultImage, months]])));
 }
 
 export function writeHistory(history: AnalysisRecord[]) {
