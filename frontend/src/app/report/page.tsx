@@ -20,6 +20,7 @@ function ReportSelection() {
   const record = readAnalysis(id);
 
   if (!record) {
+    const latest = id ? readAnalysis(null) : null;
     return (
       <div className="rounded-[32px] border border-slate-200 bg-white p-10 text-center shadow-sm">
         <UIcon name="triangle-warning" size={56} className="mx-auto text-amber-500" />
@@ -32,20 +33,10 @@ function ReportSelection() {
           หากเปิดจากลิงก์ประวัติ รายการอาจอยู่ในเบราว์เซอร์อื่นหรือถูกลบแล้ว
         </p>
 
-        <div className="mt-8 flex flex-wrap justify-center gap-4">
-          <Link
-            href="/upload"
-            className="inline-flex rounded-2xl bg-blue-600 px-6 py-4 text-sm font-semibold text-white transition hover:bg-blue-700"
-          >
-            ไปหน้า Upload
-          </Link>
-
-          <Link
-            href="/analysis"
-            className="inline-flex rounded-2xl border border-slate-300 px-6 py-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            ดูผลล่าสุด
-          </Link>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          {latest && <Link href="/report?view=electricity-savings" className="action action--primary">เปรียบเทียบค่าไฟจากรายงานล่าสุด</Link>}
+          <Link href="/history" className="action action--secondary">ดูประวัติการวิเคราะห์</Link>
+          <Link href="/upload" className="action action--secondary">อัปโหลดภาพใหม่</Link>
         </div>
       </div>
     );

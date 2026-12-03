@@ -1,14 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  --canvas: #f4f7f4;
-  --ink: #172721;
-  --muted: #4f625a;
-  --line: #d9e3db;
-  --wash: #eaf3ec;
-  --pine: #123b32;
-  --green: #185c49;
-  --lime: #d8f995;
+  --canvas: #f4f7fc;
+  --ink: #15243a;
+  --muted: #475b75;
+  --line: #d7e1ef;
+  --wash: #e7effb;
+  --navy: #102c50;
+  --accent: #1e56a3;
+  --highlight: #bedcff;
 }
 
 @theme inline {
@@ -24,7 +24,7 @@ body {
 }
 
 :where(a, button, input, summary, [tabindex]):focus-visible {
-  outline: 2px solid #157366;
+  outline: 2px solid #2463bb;
   outline-offset: 3px;
 }
 
@@ -41,7 +41,7 @@ body {
   border-radius: 0.5rem;
   background: white;
   padding: 0.65rem 1rem;
-  color: var(--pine);
+  color: var(--navy);
   font-weight: 700;
 }
 
@@ -95,14 +95,14 @@ body {
   .action:not(:disabled) { cursor: pointer; }
   .action:disabled { cursor: not-allowed; opacity: 0.52; }
 
-  .action--primary { background: var(--green); color: white; }
-  .action--primary:hover:not(:disabled) { background: var(--pine); }
-  .action--lime { background: var(--lime); color: #153628; }
-  .action--lime:hover { background: #ecffd2; }
-  .action--secondary { border-color: var(--line); background: white; color: var(--pine); }
+  .action--primary { background: var(--accent); color: white; }
+  .action--primary:hover:not(:disabled) { background: var(--navy); }
+  .action--highlight { background: var(--highlight); color: #132e53; }
+  .action--highlight:hover { background: #dcecff; }
+  .action--secondary { border-color: var(--line); background: white; color: var(--navy); }
   .action--secondary:hover:not(:disabled) { background: var(--wash); }
-  .action--on-dark { border-color: #6b9184; color: white; }
-  .action--on-dark:hover { background: #245448; }
+  .action--on-dark { border-color: #7799c5; color: white; }
+  .action--on-dark:hover { background: #204575; }
 }
 
 @media (prefers-reduced-motion: reduce) {

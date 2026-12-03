@@ -89,7 +89,7 @@ export default function UploadBox() {
       {pending && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--wash)] px-4 py-3">
           <div className="min-w-0">
-            <p className="text-sm font-bold text-[var(--pine)]">มีงานที่ยังไม่ได้ตรวจจับ</p>
+            <p className="text-sm font-bold text-[var(--navy)]">มีงานที่ยังไม่ได้ตรวจจับ</p>
             <p className="break-all text-sm text-[var(--muted)]">{pending.filename}</p>
           </div>
           <Link href="/metadata" className="action action--secondary">ทำงานต่อ <UIcon name="arrow-right" /></Link>
@@ -97,8 +97,8 @@ export default function UploadBox() {
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.43fr)]">
         <section aria-label="อัปโหลดไฟล์ GeoTIFF" className="surface p-4 sm:p-6">
-          <div {...getRootProps()} className={`rounded-xl border-2 border-dashed px-4 py-8 text-center transition sm:px-6 sm:py-11 ${isDragActive ? "border-[var(--green)] bg-[var(--wash)]" : "border-[var(--line)] bg-[var(--canvas)]"}`}>
-            <div className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-white text-[var(--green)] shadow-sm">
+          <div {...getRootProps()} className={`rounded-xl border-2 border-dashed px-4 py-8 text-center transition sm:px-6 sm:py-11 ${isDragActive ? "border-[var(--accent)] bg-[var(--wash)]" : "border-[var(--line)] bg-[var(--canvas)]"}`}>
+            <div className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-white text-[var(--accent)] shadow-sm">
               {file ? <UIcon name="check-circle" size={24} /> : <UIcon name="cloud-upload" size={24} />}
             </div>
             <p className="break-all text-base font-bold text-[var(--ink)] sm:text-lg">{file ? file.name : "ลากไฟล์ GeoTIFF มาวางที่นี่"}</p>
@@ -106,7 +106,7 @@ export default function UploadBox() {
               {file ? `${formatNumber(file.size / 1024 / 1024, 2)} MB` : "รองรับ .tif และ .tiff ครั้งละหนึ่งไฟล์"}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <label className={`action action--secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-700 ${loading ? "cursor-not-allowed opacity-50" : ""}`}>
+              <label className={`action action--secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)] ${loading ? "cursor-not-allowed opacity-50" : ""}`}>
                 {file ? "เลือกไฟล์อื่น" : "เลือกไฟล์ GeoTIFF"}
                 <input {...getInputProps({ style: undefined, className: "sr-only", disabled: Boolean(loading), "aria-describedby": "file-requirements" })} />
               </label>

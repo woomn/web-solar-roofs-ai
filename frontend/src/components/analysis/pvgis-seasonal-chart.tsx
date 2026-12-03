@@ -33,7 +33,7 @@ export default function PvgisSeasonalChart({ resultImage, locations, estimate }:
       <figcaption>
         <h3 className="font-semibold">พลังงานที่คาดว่าจะผลิตได้รายเดือน (kWh)</h3>
         {estimate && <p className="mt-1 text-sm text-[var(--muted)]">
-          รวมผล PVGIS จาก {estimate.count} ใน {locations.length} บริเวณ
+          ใช้มุมเอียงแนะนำรายบริเวณ · รวมผล PVGIS จาก {estimate.count} ใน {locations.length} บริเวณ
           {estimate.period ? ` · ข้อมูลเฉลี่ย ค.ศ. ${estimate.period.from}–${estimate.period.to}` : ""}
           {estimate.database ? ` · ${estimate.database}` : ""}
         </p>}
@@ -76,7 +76,7 @@ function ProductionBars({ months }: { months: NonNullable<ReturnType<typeof regi
             {months.map(({ month, kwh }) => (
               <li key={month} className="min-w-0 text-center text-xs">
                 <div aria-hidden="true" className="flex h-32 items-end justify-center sm:h-40">
-                  <span className="w-1/2 max-w-12 rounded-t bg-[var(--green)]" style={{ height: `${100 * (kwh / scale)}%` }} />
+                  <span className="w-1/2 max-w-12 rounded-t bg-[var(--accent)]" style={{ height: `${100 * (kwh / scale)}%` }} />
                 </div>
                 <p className="mt-1.5 font-medium">{pvgisMonths[month - 1]}</p>
                 <p className="mt-0.5 break-words font-semibold tabular-nums">{formatNumber(kwh)}<span className="sr-only"> kWh</span></p>

@@ -46,7 +46,7 @@ export default function MetadataResult() {
     <div className="space-y-4" aria-busy={loading}>
       <section className="surface space-y-4 p-4 sm:p-6">
         <div className="flex items-start gap-3">
-          <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${validation.is_valid ? "bg-[var(--wash)] text-[var(--green)]" : "bg-red-50 text-red-800"}`}>
+          <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${validation.is_valid ? "bg-[var(--wash)] text-[var(--accent)]" : "bg-red-50 text-red-800"}`}>
             {validation.is_valid ? <UIcon name="check-circle" size={24} /> : <UIcon name="triangle-warning" size={24} />}
           </span>
           <div className="min-w-0">
@@ -74,11 +74,11 @@ export default function MetadataResult() {
         {validation.is_valid && pending && (
           <p className="text-xs leading-5 text-[var(--muted)]">เมื่อพบแผง ระบบจะส่งพิกัดและกำลังติดตั้งโดยประมาณไปยัง PVGIS เพื่อคำนวณผลผลิตโดยอัตโนมัติ</p>
         )}
-        {loading && <p role="status" className="text-sm text-[var(--green)]">กำลังตรวจจับและสร้างภาพผลลัพธ์ เวลาที่ใช้ขึ้นอยู่กับขนาดภาพ</p>}
+        {loading && <p role="status" className="text-sm text-[var(--accent)]">กำลังตรวจจับและสร้างภาพผลลัพธ์ เวลาที่ใช้ขึ้นอยู่กับขนาดภาพ</p>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
         {historyWarning && <p role="alert" className="text-sm text-amber-900">ผลล่าสุดพร้อมเปิดดูแล้ว แต่เบราว์เซอร์บันทึกประวัติไม่ได้</p>}
       </section>
-      <details className="surface p-4 sm:p-6">
+      <details open className="surface p-4 sm:p-6">
         <summary className="cursor-pointer font-semibold">รายละเอียด GeoTIFF</summary>
         <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
           {[

@@ -6,13 +6,19 @@ type PvgisResponse = {
     monthly?: { fixed?: { month: number; E_m: number }[] };
     totals?: { fixed?: { E_d: number; E_m: number; E_y: number } };
   };
-  inputs?: { meteo_data?: { radiation_db?: string; year_min?: number; year_max?: number } };
+  inputs?: {
+    meteo_data?: { radiation_db?: string; year_min?: number; year_max?: number };
+    mounting_system?: { fixed?: { slope?: { value: number; optimal: boolean } } };
+  };
 };
 
 export async function GET(request: NextRequest) {
   const url = new URL("https://re.jrc.ec.europa.eu/api/v5_3/PVcalc");
   url.searchParams.set("outputformat", "json");
+  const optimizeInclination = request.nextUrl.searchParams.get("optimalinclination") === "1";
+  if (optimizeInclination) url.searchParams.set("optimalinclination", "1");
   for (const { key, label, min, max } of pvgisFields) {
+    if (optimizeInclination && key === "angle") continue;
     const raw = request.nextUrl.searchParams.get(key)?.trim();
     const value = Number(raw);
     if (!raw || !Number.isFinite(value) || value < min || (max !== undefined && value > max)) {
@@ -48,7 +54,12 @@ export async function GET(request: NextRequest) {
     if (!totals || ![totals.E_d, totals.E_m, totals.E_y].every((value) => Number.isFinite(value) && value >= 0)) {
       return NextResponse.json({ detail: "PVGIS ส่งค่าพลังงานสรุปกลับมาไม่ครบ" }, { status: 502 });
     }
+    const slope = data?.inputs?.mounting_system?.fixed?.slope;
+    if (optimizeInclination && (!slope?.optimal || !Number.isFinite(slope.value) || slope.value < 0 || slope.value > 90)) {
+      return NextResponse.json({ detail: "PVGIS ส่งข้อมูลมุมเอียงแนะนำกลับมาไม่ครบ" }, { status: 502 });
+    }
     const estimate: PvgisEstimate = {
+      ...(optimizeInclination && slope ? { recommendedInclination: slope.value } : {}),
       monthly: rows.map(({ month, E_m }) => ({ month, kwh: E_m })).sort((a, b) => a.month - b.month),
       dailyKwh: totals.E_d,
       averageMonthlyKwh: totals.E_m,

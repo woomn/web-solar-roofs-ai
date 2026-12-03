@@ -302,7 +302,7 @@ export default function PrintReport({
 
         <ul className="official-list">
           <li>พื้นที่ติดตั้งโดยประมาณ 5.5 ตารางเมตร ต่อ 1 kWp</li>
-          {regional && <li>PVGIS ใช้มุมเอียง {mount.angle}° ทิศทางแผง {mount.aspect}° และการสูญเสีย {mount.loss}%</li>}
+          {regional && <li>PVGIS เลือกมุมเอียงแนะนำตามพิกัดของแต่ละบริเวณ โดยใช้ทิศทางแผง {mount.aspect === "0" ? "ทิศใต้" : `${mount.aspect}°`} และการสูญเสีย {mount.loss}%</li>}
           {regional && <li>ผลผลิตรวมจาก PVGIS คือผลรวมของบริเวณที่คำนวณสำเร็จโดยใช้พิกัดและกำลังติดตั้งของแต่ละบริเวณ
             {regional.period ? ` อ้างอิงข้อมูล ค.ศ. ${regional.period.from}–${regional.period.to}` : ""}
           </li>}
@@ -369,34 +369,41 @@ export default function PrintReport({
             </thead>
 
             <tbody>
-              {locations.map((location) => (
-                <tr key={location.region_id}>
-                  <td style={{ textAlign: "center" }}>#{location.region_id}</td>
+              {locations.map((location) => {
+                const production = pvgis.regions[location.region_id]?.estimate;
+                const inclination = production?.recommendedInclination;
+                return (
+                    <tr key={location.region_id}>
+                      <td style={{ textAlign: "center" }}>#{location.region_id}</td>
 
-                  <td style={{ textAlign: "center" }}>
-                    {formatNumber(location.confidence, 2)}%
-                  </td>
+                      <td style={{ textAlign: "center" }}>
+                        {formatNumber(location.confidence, 2)}%
+                      </td>
 
-                  <td style={{ textAlign: "right" }}>
-                    {formatNumber(location.area_m2, 2)} m²
-                  </td>
+                      <td style={{ textAlign: "right" }}>
+                        {formatNumber(location.area_m2, 2)} m²
+                      </td>
 
-                  <td style={{ textAlign: "right" }}>
-                    {location.latitude !== null
-                      ? formatNumber(location.latitude, 7)
-                      : "N/A"}
-                  </td>
+                      <td style={{ textAlign: "right" }}>
+                        {location.latitude !== null
+                          ? formatNumber(location.latitude, 7)
+                          : "N/A"}
+                      </td>
 
-                  <td style={{ textAlign: "right" }}>
-                    {location.longitude !== null
-                      ? formatNumber(location.longitude, 7)
-                      : "N/A"}
-                  </td>
-                  {regional && <td style={{ textAlign: "right" }}>
-                    {pvgis.regions[location.region_id] ? formatNumber(pvgis.regions[location.region_id].estimate.yearlyKwh) : "—"}
-                  </td>}
-                </tr>
-              ))}
+                      <td style={{ textAlign: "right" }}>
+                        {location.longitude !== null
+                          ? formatNumber(location.longitude, 7)
+                          : "N/A"}
+                      </td>
+                      {regional && <td style={{ textAlign: "right" }}>
+                        {production ? formatNumber(production.yearlyKwh) : "—"}
+                        {inclination !== undefined && (
+                          <div>มุมแนะนำ {formatNumber(inclination, 1)}°</div>
+                        )}
+                      </td>}
+                    </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

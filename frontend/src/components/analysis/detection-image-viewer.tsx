@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useRef, useState, type ComponentType } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import EnergyEstimatePanel from "@/components/analysis/energy-estimate-panel";
 import { outputUrl } from "@/lib/analysis/api";
 import { formatNumber } from "@/lib/analysis/formatters";
@@ -9,6 +9,13 @@ import type { DetectedLocation, DetectionResult, GeoTiffAnalysis } from "@/lib/a
 
 type RegionShapes = Record<string, [number, number][]>;
 type LabelBounds = NonNullable<DetectedLocation["label_bbox_pixel"]>;
+
+const maxZoom = 32;
+const maxRegionZoom = 26;
+
+function boundedZoom(value: number) {
+  return Math.min(maxZoom, Math.max(1, value));
+}
 
 export type RegionControls = {
   locations: DetectedLocation[];
@@ -43,6 +50,9 @@ export default function DetectionImageViewer({
   const imageSection = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const visual = useRef<HTMLDivElement>(null);
+  const currentZoom = useRef(1);
+  const zoomAnchor = useRef<{ x: number; y: number; frameX: number; frameY: number } | null>(null);
+  const displayedZoom = Math.round(zoom * 10) / 10;
   const width = result.image_width ?? metadata.metadata.width;
   const height = result.image_height ?? metadata.metadata.height;
   const locations = result.detected_locations ?? [];
@@ -86,10 +96,81 @@ export default function DetectionImageViewer({
   useEffect(() => {
     const frame = viewport.current;
     const image = visual.current;
-    if (!location || !frame || !image) return;
+    if (!frame || !image) return;
+
+    function zoomAt(clientX: number, clientY: number, factor: number, event: WheelEvent | TouchEvent) {
+      if (!frame || !image || !event.cancelable) return;
+      const next = boundedZoom(currentZoom.current * factor);
+      if (next === currentZoom.current) {
+        if (event.type !== "wheel" || (event as WheelEvent).ctrlKey) event.preventDefault();
+        return;
+      }
+
+      const imageRect = image.getBoundingClientRect();
+      const frameRect = frame.getBoundingClientRect();
+      if (imageRect.width === 0 || imageRect.height === 0) return;
+      event.preventDefault();
+      zoomAnchor.current = {
+        x: Math.max(0, Math.min(1, (clientX - imageRect.left) / imageRect.width)),
+        y: Math.max(0, Math.min(1, (clientY - imageRect.top) / imageRect.height)),
+        frameX: clientX - frameRect.left - frame.clientLeft,
+        frameY: clientY - frameRect.top - frame.clientTop,
+      };
+      currentZoom.current = next;
+      setZoom(next);
+    }
+
+    function onWheel(event: WheelEvent) {
+      if (!event.deltaY || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 160 : 1;
+      const delta = Math.max(-160, Math.min(160, event.deltaY * units));
+      zoomAt(event.clientX, event.clientY, Math.exp(-delta * (event.ctrlKey ? 0.012 : 0.002)), event);
+    }
+
+    let pinchDistance = 0;
+    function onTouch(event: TouchEvent) {
+      if (event.touches.length !== 2 || event.type === "touchcancel") {
+        pinchDistance = 0;
+        return;
+      }
+      const [first, second] = Array.from(event.touches);
+      const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+      if (event.type === "touchmove" && pinchDistance > 0 && distance > 0) {
+        zoomAt((first.clientX + second.clientX) / 2, (first.clientY + second.clientY) / 2, distance / pinchDistance, event);
+      }
+      pinchDistance = distance;
+    }
+
+    frame.addEventListener("wheel", onWheel, { passive: false });
+    const touchEvents = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
+    for (const type of touchEvents) frame.addEventListener(type, onTouch, { passive: false });
+    return () => {
+      frame.removeEventListener("wheel", onWheel);
+      for (const type of touchEvents) frame.removeEventListener(type, onTouch);
+    };
+  }, [imageError]);
+
+  useLayoutEffect(() => {
+    const frame = viewport.current;
+    const image = visual.current;
+    currentZoom.current = zoom;
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (!frame || !image) return;
+    if (anchor) {
+      frame.scrollTo({
+        left: image.offsetLeft + image.clientWidth * anchor.x - anchor.frameX,
+        top: image.offsetTop + image.clientHeight * anchor.y - anchor.frameY,
+      });
+      return;
+    }
+    if (!location) return;
+    const bounds = location.bbox_pixel;
+    const centerX = bounds ? (bounds[0] + bounds[2]) / 2 : location.center_pixel.x;
+    const centerY = bounds ? (bounds[1] + bounds[3]) / 2 : location.center_pixel.y;
     frame.scrollTo({
-      left: image.offsetLeft + image.clientWidth * location.center_pixel.x / width - frame.clientWidth / 2,
-      top: image.offsetTop + image.clientHeight * location.center_pixel.y / height - frame.clientHeight / 2,
+      left: image.offsetLeft + image.clientWidth * centerX / width - frame.clientWidth / 2,
+      top: image.offsetTop + image.clientHeight * centerY / height - frame.clientHeight / 2,
     });
   }, [selection, location, width, height, zoom, imageError]);
 
@@ -98,7 +179,20 @@ export default function DetectionImageViewer({
     setImageError(false);
     const fromOutsideImage = !imageSection.current?.contains(trigger);
     setSelection({ id, fromOutsideImage });
-    setZoom((current) => Math.max(2, current));
+    const bounds = locations.find(({ region_id }) => region_id === id)?.bbox_pixel;
+    const frame = viewport.current;
+    const image = visual.current;
+    if (bounds && frame && image && image.clientWidth > 0) {
+      const overviewScale = image.clientWidth / (width * zoom);
+      const regionWidth = (bounds[2] - bounds[0]) * overviewScale;
+      const regionHeight = (bounds[3] - bounds[1]) * overviewScale;
+      const availableHeight = Number.parseFloat(getComputedStyle(frame).maxHeight) || frame.clientHeight;
+      // Fit both axes with enough surrounding imagery to keep the region in context.
+      const fit = 0.47 * Math.min(frame.clientWidth / regionWidth, availableHeight / regionHeight);
+      setZoom(Math.min(maxRegionZoom, boundedZoom(Math.round(fit * 10) / 10)));
+    } else {
+      setZoom(2);
+    }
     regionTrigger.current = trigger;
     if (fromOutsideImage) viewport.current?.focus({ preventScroll: true });
     imageSection.current?.scrollIntoView({ block: "start", inline: "nearest" });
@@ -118,27 +212,28 @@ export default function DetectionImageViewer({
             <button type="button" aria-pressed={showOriginal} onClick={() => { setShowOriginal(!showOriginal); setImageError(false); }} className="action action--secondary">
               {showOriginal ? "แสดงผลตรวจจับ" : "ดูภาพต้นฉบับ"}
             </button>
-            <button type="button" onClick={() => setZoom(Math.max(1, zoom - 1))} disabled={zoom === 1} aria-label="ซูมออก" className="action action--secondary min-w-11">−</button>
-            <span className="min-w-8 self-center text-center font-semibold tabular-nums text-[var(--muted)]" aria-live="polite">{zoom}×</span>
-            <button type="button" onClick={() => setZoom(Math.min(4, zoom + 1))} disabled={zoom === 4} aria-label="ซูมเข้า" className="action action--secondary min-w-11">+</button>
+            <button type="button" onClick={() => setZoom((current) => boundedZoom(current / 1.5))} disabled={zoom === 1} aria-label="ซูมออก" className="action action--secondary min-w-11">−</button>
+            <span className="min-w-8 self-center text-center font-semibold tabular-nums text-[var(--muted)]" aria-live="polite">{formatNumber(displayedZoom, displayedZoom % 1 === 0 ? 0 : 1)}×</span>
+            <button type="button" onClick={() => setZoom((current) => boundedZoom(current * 1.5))} disabled={zoom === maxZoom} aria-label="ซูมเข้า" className="action action--secondary min-w-11">+</button>
           </div>
         </div>
         {!showOriginal && locations.length > 0 && !imageError && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
             <span className="inline-flex items-center gap-2"><span className="h-3 w-4 rounded-sm border border-teal-700 bg-teal-200/70" aria-hidden="true" />ขอบเขตที่ตรวจพบ</span>
-            {location && <span role="status" className="font-medium text-teal-900">เลือกบริเวณ #{location.region_id}</span>}
+            {location && <span role="status" className="font-medium text-[var(--navy)]">เลือกบริเวณ #{location.region_id}</span>}
             {location && selection?.fromOutsideImage && (
-              <button type="button" onClick={() => regionTrigger.current?.focus()} className="rounded font-medium text-[var(--green)] underline underline-offset-4 focus-visible:outline-2">
+              <button type="button" onClick={() => regionTrigger.current?.focus()} className="rounded font-medium text-[var(--accent)] underline underline-offset-4 focus-visible:outline-2">
                 กลับไปยังรายการ #{location.region_id}
               </button>
             )}
           </div>
         )}
+        {!imageError && <p className="text-xs text-[var(--muted)]">หมุนล้อเมาส์หรือบีบสองนิ้วบนภาพเพื่อซูม</p>}
         <div className={locations.length > 0 ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]" : undefined}>
           {imageError ? (
             <p role="status" className="rounded-xl bg-slate-100 p-4 text-slate-700">เปิดภาพไม่ได้ ข้อมูลสรุปและพิกัดยังอ่านได้ด้านล่าง</p>
           ) : (
-            <div id={viewerId} ref={viewport} tabIndex={0} role="region" aria-label="ภาพวิเคราะห์ เลื่อนเพื่อดูรายละเอียด" className="relative max-h-[calc(var(--viewer-height)+2px)] scroll-mt-4 overflow-auto rounded-xl border border-[var(--line)] bg-[var(--canvas)] [--viewer-height:clamp(15rem,58vh,39rem)]">
+            <div id={viewerId} ref={viewport} tabIndex={0} role="region" aria-label="ภาพวิเคราะห์ เลื่อนเพื่อดูรายละเอียด" className="relative max-h-[calc(var(--viewer-height)+2px)] scroll-mt-4 overflow-auto rounded-xl border border-[var(--line)] bg-[var(--canvas)] [touch-action:pan-x_pan-y] [--viewer-height:clamp(15rem,58vh,39rem)]">
               <div ref={visual} className="relative mx-auto" style={{ width: `min(${zoom * 100}%, var(--viewer-height) * ${zoom * width / height})` }}>
                 <Image unoptimized loading="eager" src={showOriginal ? outputUrl(result.input_preview) : overlayUrl} width={width} height={height} alt={showOriginal ? "ภาพ GeoTIFF ก่อนตรวจจับ" : "ภาพแสดงขอบเขตที่โมเดลตรวจพบ"} onLoad={() => { if (!showOriginal) onResultImageStatus?.("ready"); }} onError={handleImageError} className="h-auto w-full" />
                 {!showOriginal && location && (
@@ -189,7 +284,7 @@ export default function DetectionImageViewer({
                       onClick={(event) => selectRegion(item.region_id, event.currentTarget)}
                       aria-controls={viewerId}
                       aria-pressed={item.region_id === selection?.id}
-                      className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-800 hover:bg-[var(--canvas)] focus-visible:outline-offset-[-2px] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--pine)]"
+                      className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-800 hover:bg-[var(--canvas)] focus-visible:outline-offset-[-2px] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--navy)]"
                     >
                       <span><span className="font-semibold">บริเวณ #{item.region_id}</span><span className="block text-xs text-slate-600">{formatNumber(item.area_m2, 1)} ตร.ม.</span></span>
                       <span className="shrink-0 text-xs font-medium" aria-label={`คะแนนโมเดล ${formatNumber(item.confidence)}%`}>{formatNumber(item.confidence)}%</span>

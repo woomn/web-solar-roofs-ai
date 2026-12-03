@@ -42,7 +42,7 @@ export default function HistoryPage() {
         <p role="status" className="text-sm text-[var(--muted)]">กำลังโหลดประวัติ…</p>
       ) : history.length === 0 ? (
         <section className="surface px-5 py-10 text-center sm:py-14">
-          <span className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-[var(--wash)] text-[var(--green)]">
+          <span className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-[var(--wash)] text-[var(--accent)]">
             <UIcon name="time-past" size={24} />
           </span>
           <h2 className="text-xl font-bold">ยังไม่มีประวัติการวิเคราะห์</h2>
@@ -81,7 +81,7 @@ export default function HistoryPage() {
                 <li key={item.id} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                   <div className="min-w-0">
                     <div className="flex items-start gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--wash)] text-[var(--green)]">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--wash)] text-[var(--accent)]">
                         <UIcon name="document" size={20} />
                       </span>
                       <div className="min-w-0">

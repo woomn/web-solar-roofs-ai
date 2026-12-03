@@ -35,10 +35,11 @@ async function calculateProduction(resultImage: string, locations: DetectedLocat
   for (let index = 0; index < targets.length; index += 2) {
     const rows = await Promise.allSettled(targets.slice(index, index + 2).map(async ({ location, capacity }) => {
       const regionSettings = {
-        angle: settings.angle, aspect: settings.aspect, loss: settings.loss,
+        aspect: settings.aspect, loss: settings.loss,
         lat: String(location.latitude), lon: String(location.longitude), peakpower: String(capacity),
       };
-      const estimate = await solarRequest<PvgisEstimate>(`pvgis?${new URLSearchParams(regionSettings)}`);
+      const query = new URLSearchParams({ ...regionSettings, optimalinclination: "1" });
+      const estimate = await solarRequest<PvgisEstimate>(`pvgis?${query}`);
       return [location.region_id, { settings: regionSettings, estimate }] as const;
     }));
     const completed = rows.flatMap((row) => row.status === "fulfilled" ? [row.value] : []);

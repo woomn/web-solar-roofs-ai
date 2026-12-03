@@ -14,15 +14,17 @@ export type PvgisEstimate = {
   dailyKwh: number;
   averageMonthlyKwh: number;
   yearlyKwh: number;
+  recommendedInclination?: number;
   period: { from: number; to: number } | null;
   database: string | null;
 };
 
-export type PvgisSettings = Record<(typeof pvgisFields)[number]["key"], string>;
+type PvgisField = (typeof pvgisFields)[number]["key"];
+export type PvgisSettings = Record<Exclude<PvgisField, "angle">, string> & { angle?: string };
 export type PvgisRun = { settings: PvgisSettings; estimate: PvgisEstimate };
 export type PvgisResults = { site?: PvgisRun; regions: Record<number, PvgisRun> };
 
-export const defaultMount = { angle: "10", aspect: "0", loss: "14" };
+export const defaultMount = { aspect: "0", loss: "14" };
 export const areaPerKwp = 5.5;
 export const pvgisMonths = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
