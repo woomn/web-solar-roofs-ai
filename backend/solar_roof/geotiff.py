@@ -8,7 +8,7 @@ import rasterio
 from PIL import Image
 from rasterio.windows import Window
 
-from .config import MAX_GSD, MAX_SIZE, MIN_BANDS, MIN_SIZE, RECOMMENDED_MIN_GSD, TILE_SIZE
+from .config import MAX_GSD, MAX_SIZE, MIN_BANDS, MIN_SIZE, RECOMMENDED_MIN_GSD, TILE_OVERLAP, TILE_SIZE
 
 
 def is_geotiff(filename: str | None) -> bool:
@@ -55,15 +55,29 @@ def validate_metadata(src):
     return {"is_valid": not errors, "errors": errors, "warnings": warnings}
 
 
-def normalize_band(band: np.ndarray) -> np.ndarray:
+def band_percentiles(band: np.ndarray, valid=None):
+    """Return the 2nd and 98th percentiles of the valid pixels in a band."""
+    band = band.astype("float32")
+    mask = np.isfinite(band)
+    if valid is not None:
+        mask &= valid
+    values = band[mask]
+    if values.size == 0:
+        return None
+    return tuple(float(value) for value in np.percentile(values, (2, 98)))
+
+
+def normalize_band(band: np.ndarray, limits=None) -> np.ndarray:
+    """Stretch a band to 0-255 using the given limits, or the band's own percentiles."""
     band = band.astype("float32")
 
-    valid = band[np.isfinite(band)]
+    if limits is None:
+        limits = band_percentiles(band)
 
-    if valid.size == 0:
+    if limits is None:
         return np.zeros_like(band, dtype=np.uint8)
 
-    p2, p98 = np.percentile(valid, (2, 98))
+    p2, p98 = limits
 
     if p98 - p2 == 0:
         return np.zeros_like(band, dtype=np.uint8)
@@ -75,31 +89,53 @@ def normalize_band(band: np.ndarray) -> np.ndarray:
     return band
 
 
-def read_rgb_from_geotiff(src, window=None) -> np.ndarray:
-    """Read the first three raster bands, excluding the fourth NAIP infrared band."""
-    if src.count >= 3:
-        red = src.read(1, window=window)
-        green = src.read(2, window=window)
-        blue = src.read(3, window=window)
-    else:
-        red = src.read(1, window=window)
-        green = src.read(1, window=window)
-        blue = src.read(1, window=window)
-
-    rgb = np.dstack(
-        [
-            normalize_band(red),
-            normalize_band(green),
-            normalize_band(blue),
-        ]
-    )
-
-    return rgb
+def rgb_band_indexes(src):
+    return (1, 2, 3) if src.count >= 3 else (1, 1, 1)
 
 
-def save_tile_png(tif_path: Path, window: Window, output_png_path: Path):
+def image_band_limits(src, max_side: int = 2048):
+    """Measure stretch limits once for the whole image, so every tile uses the same colours.
+
+    The image is read at reduced resolution, and pixels outside the image's valid-data mask
+    (such as no-data borders) are left out.
+    """
+    scale = min(1.0, max_side / max(src.width, src.height))
+    shape = (max(1, round(src.height * scale)), max(1, round(src.width * scale)))
+    valid = src.dataset_mask(out_shape=shape) > 0
+    limits = []
+    for index in rgb_band_indexes(src):
+        band = src.read(index, out_shape=shape)
+        limits.append(band_percentiles(band, valid if valid.any() else None))
+    return tuple(limits)
+
+
+def read_rgb_from_geotiff(src, window=None, limits=None) -> np.ndarray:
+    """Read the first three raster bands, excluding the fourth NAIP infrared band.
+
+    8-bit images are passed to the model unchanged, as the training images were. Measured on
+    the labelled Chonburi set, stretching 8-bit tiles lowered mask mAP50 from 0.675 to 0.604.
+    Other data types are stretched to 8 bits; pass ``limits`` from ``image_band_limits`` so
+    every tile uses the whole image's range rather than its own.
+    """
+    indexes = rgb_band_indexes(src)
+
+    if all(src.dtypes[index - 1] == "uint8" for index in indexes):
+        return np.dstack([src.read(index, window=window) for index in indexes])
+
+    if limits is None:
+        limits = (None, None, None)
+
+    bands = [
+        normalize_band(src.read(index, window=window), band_limits)
+        for index, band_limits in zip(indexes, limits)
+    ]
+
+    return np.dstack(bands)
+
+
+def save_tile_png(tif_path: Path, window: Window, output_png_path: Path, limits=None):
     with rasterio.open(tif_path) as src:
-        rgb = read_rgb_from_geotiff(src, window=window)
+        rgb = read_rgb_from_geotiff(src, window=window, limits=limits)
 
     image = Image.fromarray(rgb)
     image.save(output_png_path)
@@ -107,34 +143,45 @@ def save_tile_png(tif_path: Path, window: Window, output_png_path: Path):
     return output_png_path
 
 
-def generate_tile_windows(width: int, height: int, tile_size: int = TILE_SIZE):
-    """Yield windows at the original resolution and align the last tile with each edge."""
+def tile_starts(size: int, tile_size: int = TILE_SIZE, overlap: int = TILE_OVERLAP):
+    """Return tile offsets along one axis, with the last tile aligned to the edge."""
+    if size <= tile_size:
+        return [0]
 
-    def get_starts(size: int):
-        if size <= tile_size:
-            return [0]
+    starts = list(range(0, size - tile_size + 1, tile_size - overlap))
+    last_start = size - tile_size
 
-        starts = list(range(0, size - tile_size + 1, tile_size))
-        last_start = size - tile_size
+    if starts[-1] != last_start:
+        starts.append(last_start)
 
-        if starts[-1] != last_start:
-            starts.append(last_start)
+    return sorted(set(starts))
 
-        return sorted(set(starts))
 
-    x_starts = get_starts(width)
-    y_starts = get_starts(height)
+def tile_core_ranges(size: int, tile_size: int = TILE_SIZE, overlap: int = TILE_OVERLAP):
+    """Map each tile offset to the part of the axis that tile is responsible for.
 
-    for y in y_starts:
-        for x in x_starts:
-            window_width = min(tile_size, width - x)
-            window_height = min(tile_size, height - y)
+    Where tiles overlap, each pixel belongs to the tile whose centre is closest, so every
+    pixel has exactly one owner.
+    """
+    starts = tile_starts(size, tile_size, overlap)
+    centres = [start + min(tile_size, size) / 2 for start in starts]
+    ranges = {}
+    for index, start in enumerate(starts):
+        low = -math.inf if index == 0 else (centres[index - 1] + centres[index]) / 2
+        high = math.inf if index == len(starts) - 1 else (centres[index] + centres[index + 1]) / 2
+        ranges[start] = (low, high)
+    return ranges
 
+
+def generate_tile_windows(width: int, height: int, tile_size: int = TILE_SIZE, overlap: int = TILE_OVERLAP):
+    """Yield overlapping windows at the original resolution and align the last tile with each edge."""
+    for y in tile_starts(height, tile_size, overlap):
+        for x in tile_starts(width, tile_size, overlap):
             window = Window(
                 col_off=x,
                 row_off=y,
-                width=window_width,
-                height=window_height,
+                width=min(tile_size, width - x),
+                height=min(tile_size, height - y),
             )
 
             yield window, x, y
