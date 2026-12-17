@@ -9,6 +9,7 @@ const links = [
   { href: "/upload", label: "อัปโหลด", icon: "cloud-upload" },
   { href: "/analysis", label: "ผลล่าสุด", icon: "chart-histogram" },
   { href: "/history", label: "ประวัติ", icon: "time-past" },
+  { href: "/settings", label: "ตั้งค่า", icon: "settings" },
 ] as const;
 
 export default function Navbar() {
@@ -23,7 +24,7 @@ export default function Navbar() {
           </span>
           <span className="text-base tracking-tight">Solar Roof <span className="text-[var(--accent)]">AI</span></span>
         </Link>
-        <nav aria-label="เมนูหลัก" className="grid grid-cols-4 gap-1 sm:flex sm:items-center">
+        <nav aria-label="เมนูหลัก" className="grid grid-cols-5 gap-1 sm:flex sm:items-center">
           {links.map(({ href, label, icon }) => {
             const active = pathname === href || (href === "/upload" && pathname === "/metadata");
             return (

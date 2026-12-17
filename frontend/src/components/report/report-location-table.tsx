@@ -4,25 +4,29 @@ import UIcon from "@/components/ui/uicon";
 
 import type { RegionControls } from "@/components/analysis/detection-image-viewer";
 import DetailPanel from "@/components/ui/detail-panel";
-import { formatNumber } from "@/lib/analysis/formatters";
-import { areaPerKwp, defaultMount, pvgisMonths } from "@/lib/analysis/pvgis";
+import { formatKwh, formatNumber } from "@/lib/analysis/formatters";
+import { pvgisMonths } from "@/lib/analysis/pvgis";
 import { regionCapacity } from "@/lib/analysis/pvgis-run";
-import { readPvgis } from "@/lib/analysis/storage";
+import { aspectLabel } from "@/lib/analysis/settings";
 import type { DetectedLocation } from "@/lib/analysis/types";
+import { googleMapsUrl, type AnalysisView } from "@/lib/analysis/view";
 
-export default function ReportLocationTable({ locations, selectedId, viewerId, selectRegion, resultImage }: RegionControls & { resultImage: string }) {
+const statusText = { included: "นับรวม", excluded: "ตัดออก", "low-score": "คะแนนต่ำ" } as const;
+
+export default function ReportLocationTable({ locations, selectedId, viewerId, selectRegion, view }: RegionControls & { view: AnalysisView }) {
   if (!locations.length) return null;
-  const mount = readPvgis(resultImage).site?.settings ?? defaultMount;
+  const { settings } = view;
 
   return (
     <DetailPanel
       title="ตารางพิกัดและคะแนนโมเดล"
-      description={`${formatNumber(locations.length, 0)} บริเวณ · ดูตำแหน่ง พื้นที่ และคะแนนของแต่ละบริเวณ`}
+      description={`${formatNumber(locations.length, 0)} บริเวณ · พิกัด ลิงก์แผนที่ และผลผลิตรายบริเวณ`}
       icon="table-list"
+      defaultOpen={false}
     >
       <p className="mb-3 text-sm text-[var(--muted)]">
         กดหมายเลขบริเวณเพื่อซูมไปยังตำแหน่งบนภาพ
-        <span className="mt-1 block">ระบบทยอยคำนวณด้วย PVGIS โดยประมาณกำลังติดตั้งจากพื้นที่ ÷ {areaPerKwp} ตร.ม./kWp ใช้มุมเอียงที่ PVGIS แนะนำตามพิกัดของแต่ละบริเวณ ทิศทาง {mount.aspect === "0" ? "ทิศใต้" : `${mount.aspect}°`} และการสูญเสีย {mount.loss}%</span>
+        <span className="mt-1 block">ระบบทยอยคำนวณด้วย PVGIS โดยประมาณกำลังติดตั้งจากพื้นที่ ÷ {settings.areaPerKwp} ตร.ม./kWp {settings.tiltMode === "optimal" ? "ใช้มุมเอียงที่ PVGIS แนะนำตามพิกัดของแต่ละบริเวณ" : `มุมเอียง ${settings.tilt}°`} หัน{aspectLabel(settings.aspect)} และการสูญเสีย {settings.loss}%</span>
         <span className="mt-1 block md:hidden">เลื่อนตารางไปทางขวาเพื่อดูค่าพลังงาน</span>
       </p>
       <div className="overflow-hidden rounded-xl border border-[var(--line)]">
@@ -31,10 +35,10 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-5 py-4 font-semibold">บริเวณ</th>
+                <th className="px-5 py-4 font-semibold">สถานะ</th>
                 <th className="px-5 py-4 font-semibold">คะแนนโมเดล</th>
                 <th className="px-5 py-4 font-semibold">พื้นที่</th>
-                <th className="px-5 py-4 font-semibold">ละติจูด</th>
-                <th className="px-5 py-4 font-semibold">ลองจิจูด</th>
+                <th className="px-5 py-4 font-semibold">พิกัด (ละติจูด, ลองจิจูด)</th>
                 <th className="px-5 py-4 font-semibold">ผลผลิต PVGIS (kWh/ปี)</th>
               </tr>
             </thead>
@@ -59,6 +63,8 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
                     </button>
                   </td>
 
+                  <td className="px-5 py-4 text-slate-700">{statusText[view.status(location.region_id)]}</td>
+
                   <td className="px-5 py-4">
                     <ConfidenceBadge value={location.confidence} />
                   </td>
@@ -67,18 +73,14 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
                     {formatNumber(location.area_m2, 2)} ตร.ม.
                   </td>
 
-                  <td className="px-5 py-4 text-slate-700">
-                    {location.latitude !== null
-                      ? formatNumber(location.latitude, 7)
-                      : "—"}
+                  <td className="px-5 py-4 text-slate-700 tabular-nums">
+                    {location.latitude !== null && location.longitude !== null ? (
+                      <a href={googleMapsUrl(location) ?? undefined} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline underline-offset-2" aria-label={`เปิดบริเวณ #${location.region_id} ใน Google Maps`}>
+                        {formatNumber(location.latitude, 6)}, {formatNumber(location.longitude, 6)}
+                      </a>
+                    ) : "—"}
                   </td>
-
-                  <td className="px-5 py-4 text-slate-700">
-                    {location.longitude !== null
-                      ? formatNumber(location.longitude, 7)
-                      : "—"}
-                  </td>
-                  <td className="px-5 py-4"><RegionProduction location={location} resultImage={resultImage} /></td>
+                  <td className="px-5 py-4"><RegionProduction location={location} view={view} /></td>
                 </tr>
               ))}
             </tbody>
@@ -89,14 +91,14 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
   );
 }
 
-function RegionProduction({ location, resultImage }: { location: DetectedLocation; resultImage: string }) {
-  const production = readPvgis(resultImage).regions[location.region_id]?.estimate;
+function RegionProduction({ location, view }: { location: DetectedLocation; view: AnalysisView }) {
+  const production = view.pvgis.regions[location.region_id]?.estimate;
 
-  if (regionCapacity(location) === null) return <span>พิกัดหรือกำลังติดตั้งไม่เพียงพอ</span>;
+  if (regionCapacity(location, view.settings.areaPerKwp) === null) return <span>พิกัดหรือกำลังติดตั้งไม่เพียงพอ</span>;
   if (production) {
     return (
       <div>
-        <strong className="tabular-nums">{formatNumber(production.yearlyKwh)}</strong>
+        <strong className="tabular-nums">{formatKwh(production.yearlyKwh)}</strong>
         {production.recommendedInclination !== undefined && (
           <p className="mt-1 text-xs text-[var(--muted)]">มุมเอียงแนะนำ {formatNumber(production.recommendedInclination, 1)}°</p>
         )}
@@ -105,7 +107,7 @@ function RegionProduction({ location, resultImage }: { location: DetectedLocatio
           <dl className="mt-2 grid gap-1 text-xs tabular-nums">
             {production.monthly.map(({ month, kwh }) => (
               <div key={month} className="flex justify-between gap-2">
-                <dt>{pvgisMonths[month - 1]}</dt><dd>{formatNumber(kwh)}</dd>
+                <dt>{pvgisMonths[month - 1]}</dt><dd>{formatKwh(kwh)}</dd>
               </div>
             ))}
           </dl>
@@ -129,7 +131,7 @@ function ConfidenceBadge({ value }: { value: number }) {
     <span
       className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${badgeClass}`}
     >
-      {formatNumber(value, 2)}%
+      {formatNumber(value, 0)}%
     </span>
   );
 }

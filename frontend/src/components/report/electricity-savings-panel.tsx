@@ -6,6 +6,7 @@ import SavingsCharts from "@/components/report/savings-charts";
 import { blankCosts, electricitySavings, savingsByMonth, type ElectricityCosts, type MonthlyElectricityCosts } from "@/lib/analysis/electricity-savings";
 import { formatNumber } from "@/lib/analysis/formatters";
 import type { PvgisEstimate } from "@/lib/analysis/pvgis";
+import { readSettings } from "@/lib/analysis/settings";
 import { readElectricityCosts, saveElectricityCosts } from "@/lib/analysis/storage";
 
 const inputClass = "min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-base tabular-nums";
@@ -32,7 +33,10 @@ export default function ElectricitySavingsPanel({ resultImage, months, calculate
 
   const monthlyKwh = months?.find((entry) => entry.month === month)?.kwh;
   const complete = calculatedCount === detectedRegionCount;
-  const saved = costsByMonth[month] ?? blankCosts;
+  const settings = readSettings();
+  // Months not filled in yet start from the rate and self-use share in Settings.
+  const defaults: ElectricityCosts = { ...blankCosts, unitRate: settings.unitRate, selfUsePercent: settings.selfUsePercent };
+  const saved = costsByMonth[month] ?? defaults;
   const draft = drafts[month] ?? saved;
 
   return (
@@ -65,7 +69,7 @@ export default function ElectricitySavingsPanel({ resultImage, months, calculate
         onEdit={(name, value) => setDrafts((current) => ({ ...current, [month]: { ...(current[month] ?? saved), [name]: value } }))}
         onSave={() => setCostsByMonth((current) => ({ ...current, [month]: draft }))}
       />
-      <SavingsCharts summary={savingsByMonth(costsByMonth, months)} completeProduction={complete} />
+      <SavingsCharts summary={savingsByMonth(costsByMonth, months, defaults)} completeProduction={complete} />
     </section>
   );
 }
@@ -131,7 +135,7 @@ function SavingsMonth({ resultImage, month, monthlyKwh, calculatedCount, detecte
               <CostInput name="unitRate" label="ค่าไฟต่อหน่วย (บาท/kWh)" value={draft.unitRate} onEdit={onEdit} />
               <CostInput name="selfUsePercent" label="ไฟโซลาร์ที่ใช้เอง (%)" value={draft.selfUsePercent} onEdit={onEdit} max={100} />
             </div>
-            <p className="mt-3 text-xs leading-5 text-[var(--muted)]">เช่น ผลิตได้ 100 หน่วยและใช้เอง 60 หน่วย ให้กรอก 60%</p>
+            <p className="mt-3 text-xs leading-5 text-[var(--muted)]">เช่น ผลิตได้ 100 หน่วยและใช้เอง 60 หน่วย ให้กรอก 60% · ค่าเริ่มต้นมาจากหน้าตั้งค่า</p>
           </fieldset>
           <fieldset className="min-w-0 rounded-xl border border-[var(--line)] px-4 pb-4">
             <legend className="px-1 font-semibold">ยอดจากบิลจริง</legend>

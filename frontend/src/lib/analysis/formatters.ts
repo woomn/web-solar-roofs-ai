@@ -20,3 +20,12 @@ export function areaFormula(result: DetectionResult) {
   if (result.area_method === "equal_area") return "ผลรวมพื้นที่ของขอบเขตบนระบบพิกัดรักษาพื้นที่";
   return `${formatNumber(result.mask_pixel_area)} px × ${formatNumber(result.pixel_area_m2, 4)} m²/px`;
 }
+
+/** Energy estimates are approximate, so whole kWh reads better than two decimals. */
+export function formatKwh(value: number) {
+  return formatNumber(value, 0);
+}
+
+export function formatBaht(value: number) {
+  return formatNumber(value, 0);
+}

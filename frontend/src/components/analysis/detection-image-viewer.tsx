@@ -5,7 +5,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType
 import EnergyEstimatePanel from "@/components/analysis/energy-estimate-panel";
 import { outputUrl } from "@/lib/analysis/api";
 import { formatNumber } from "@/lib/analysis/formatters";
+import { writeSettings } from "@/lib/analysis/settings";
+import { writeExcluded } from "@/lib/analysis/storage";
 import type { DetectedLocation, DetectionResult, GeoTiffAnalysis } from "@/lib/analysis/types";
+import { googleMapsUrl, type AnalysisView } from "@/lib/analysis/view";
 
 type RegionShapes = Record<string, [number, number][]>;
 type LabelBounds = NonNullable<DetectedLocation["label_bbox_pixel"]>;
@@ -30,10 +33,12 @@ export default function DetectionImageViewer({
   LocationTable,
   showEnergy,
   onResultImageStatus,
+  view,
 }: {
   metadata: GeoTiffAnalysis;
   result: DetectionResult;
-  LocationTable?: ComponentType<RegionControls & { resultImage: string }>;
+  LocationTable?: ComponentType<RegionControls & { view: AnalysisView }>;
+  view: AnalysisView;
   showEnergy?: boolean;
   onResultImageStatus?: (status: "ready" | "error") => void;
 }) {
@@ -272,35 +277,66 @@ export default function DetectionImageViewer({
           )}
           {locations.length > 0 && (
             <aside aria-label="รายการบริเวณที่ตรวจพบ" className="min-w-0 overflow-hidden rounded-xl border border-[var(--line)]">
-              <div className="border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-3">
-                <h3 className="text-sm font-semibold text-slate-900">บริเวณที่พบ · {formatNumber(locations.length, 0)}</h3>
-                <p className="mt-1 text-xs text-slate-600">เลือกบริเวณเพื่อดูบนภาพ</p>
+              <div className="space-y-2 border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-3">
+                <h3 className="text-sm font-semibold text-slate-900">นับรวม {formatNumber(view.included.length, 0)} จาก {formatNumber(locations.length, 0)} บริเวณ</h3>
+                <p className="text-xs leading-5 text-slate-600">กดชื่อเพื่อดูบนภาพ · เอาเครื่องหมายถูกออกถ้าไม่ใช่แผงโซลาร์ ยอดรวมจะคำนวณใหม่ทันที</p>
+                <label className="block text-xs font-medium text-slate-700">
+                  ไม่นับบริเวณที่คะแนนต่ำกว่า <span className="tabular-nums font-semibold">{view.settings.minConfidence}%</span>
+                  <input type="range" min={0} max={95} step={5} value={view.settings.minConfidence}
+                    onChange={(event) => writeSettings({ ...view.settings, minConfidence: event.currentTarget.valueAsNumber })}
+                    className="mt-1 block w-full accent-[var(--accent)]" />
+                </label>
+                {view.excludedIds.length > 0 && (
+                  <button type="button" onClick={() => writeExcluded(result.result_image, [])} className="text-xs font-semibold text-[var(--accent)] underline underline-offset-2">
+                    นับกลับทั้งหมด ({view.excludedIds.length} บริเวณที่ตัดออกเอง)
+                  </button>
+                )}
               </div>
               <ul aria-label="บริเวณที่ตรวจพบ" className="max-h-64 divide-y divide-slate-100 overflow-y-auto p-1 xl:max-h-[min(55vh,32rem)]">
-                {locations.map((item) => (
-                  <li key={item.region_id}>
-                    <button
-                      type="button"
-                      onClick={(event) => selectRegion(item.region_id, event.currentTarget)}
-                      aria-controls={viewerId}
-                      aria-pressed={item.region_id === selection?.id}
-                      className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-800 hover:bg-[var(--canvas)] focus-visible:outline-offset-[-2px] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--navy)]"
-                    >
-                      <span><span className="font-semibold">บริเวณ #{item.region_id}</span><span className="block text-xs text-slate-600">{formatNumber(item.area_m2, 1)} ตร.ม.</span></span>
-                      <span className="shrink-0 text-xs font-medium" aria-label={`คะแนนโมเดล ${formatNumber(item.confidence)}%`}>{formatNumber(item.confidence)}%</span>
-                    </button>
-                  </li>
-                ))}
+                {locations.map((item) => {
+                  const status = view.status(item.region_id);
+                  return (
+                    <li key={item.region_id} className={`flex items-center gap-1 ${status === "included" ? "" : "opacity-60"}`}>
+                      <input
+                        type="checkbox"
+                        checked={status !== "excluded"}
+                        disabled={status === "low-score"}
+                        onChange={(event) => writeExcluded(result.result_image, event.currentTarget.checked
+                          ? view.excludedIds.filter((id) => id !== item.region_id)
+                          : [...view.excludedIds, item.region_id])}
+                        aria-label={`นับบริเวณ #${item.region_id} เป็นแผงโซลาร์`}
+                        title={status === "low-score" ? "คะแนนต่ำกว่าเกณฑ์ที่ตั้งไว้" : "นับเป็นแผงโซลาร์"}
+                        className="ml-2 size-4 shrink-0 accent-[var(--accent)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={(event) => selectRegion(item.region_id, event.currentTarget)}
+                        aria-controls={viewerId}
+                        aria-pressed={item.region_id === selection?.id}
+                        className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-800 hover:bg-[var(--canvas)] focus-visible:outline-offset-[-2px] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--navy)]"
+                      >
+                        <span className="min-w-0">
+                          <span className={`font-semibold ${status === "included" ? "" : "line-through"}`}>บริเวณ #{item.region_id}</span>
+                          <span className="block text-xs text-slate-600">
+                            {formatNumber(item.area_m2, 1)} ตร.ม.{status === "excluded" ? " · ตัดออก" : status === "low-score" ? " · คะแนนต่ำ" : ""}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs font-medium" aria-label={`คะแนนโมเดล ${formatNumber(item.confidence, 0)}%`}>{formatNumber(item.confidence, 0)}%</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </aside>
           )}
         </div>
         {location && location.latitude !== null && location.longitude !== null && (
-          <p className="text-sm text-slate-600">พิกัดบริเวณ #{location.region_id} <span className="font-medium tabular-nums">{formatNumber(location.latitude, 6)}, {formatNumber(location.longitude, 6)}</span></p>
+          <p className="text-sm text-slate-600">พิกัดบริเวณ #{location.region_id} <span className="font-medium tabular-nums">{formatNumber(location.latitude, 6)}, {formatNumber(location.longitude, 6)}</span>
+            {" · "}<a href={googleMapsUrl(location) ?? undefined} target="_blank" rel="noreferrer" className="font-semibold text-[var(--accent)] underline underline-offset-2">เปิดใน Google Maps</a></p>
         )}
       </section>
-      {LocationTable && <LocationTable resultImage={result.result_image} locations={locations} selectedId={selection?.id ?? null} viewerId={viewerId} selectRegion={selectRegion} />}
-      {showEnergy && <EnergyEstimatePanel result={result} locations={locations} selectedId={selection?.id ?? null} viewerId={viewerId} selectRegion={selectRegion} />}
+      {showEnergy && <EnergyEstimatePanel view={view} locations={locations} selectedId={selection?.id ?? null} viewerId={viewerId} selectRegion={selectRegion} />}
+      {LocationTable && <LocationTable view={view} locations={locations} selectedId={selection?.id ?? null} viewerId={viewerId} selectRegion={selectRegion} />}
     </>
   );
 }

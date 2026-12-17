@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDropzone, type FileRejection } from "react-dropzone";
 import UIcon from "@/components/ui/uicon";
-import { solarRequest } from "@/lib/analysis/api";
+import { solarRequest, uploadGeoTiff } from "@/lib/analysis/api";
 import { formatNumber } from "@/lib/analysis/formatters";
 import { readPending, useStorageReady, writePending } from "@/lib/analysis/storage";
 import type { GeoTiffAnalysis, UploadRequirements } from "@/lib/analysis/types";
@@ -18,6 +18,7 @@ export default function UploadBox() {
   const [requirements, setRequirements] = useState<UploadRequirements | null>(null);
   const [loading, setLoading] = useState<"upload" | "sample" | null>(null);
   const [error, setError] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -69,8 +70,9 @@ export default function UploadBox() {
     setLoading(source);
     setError("");
     try {
-      const endpoint = source === "sample" ? "sample-geotiff" : "analyze-geotiff";
-      const data = await solarRequest<GeoTiffAnalysis>(endpoint, { method: "POST", body });
+      const data = source === "sample" || !body
+        ? await solarRequest<GeoTiffAnalysis>("sample-geotiff", { method: "POST" })
+        : await uploadGeoTiff<GeoTiffAnalysis>(body, setProgress);
       try {
         writePending(data);
       } catch {
@@ -81,6 +83,7 @@ export default function UploadBox() {
       setError(failure instanceof Error ? failure.message : "ตรวจไฟล์ไม่สำเร็จ กรุณาลองใหม่");
     } finally {
       setLoading(null);
+      setProgress(null);
     }
   }
 
@@ -123,8 +126,15 @@ export default function UploadBox() {
               {loading === "upload" ? <UIcon name="spinner" className="motion-safe:animate-spin" /> : <UIcon name="arrow-right" />}
               {loading === "upload" ? "กำลังตรวจไฟล์…" : "ตรวจข้อมูลภาพ"}
             </button>
-            {loading && <span role="status" className="text-sm text-[var(--muted)]">กำลังตรวจข้อมูลภาพ กรุณารอ</span>}
+            {loading && <span role="status" className="text-sm text-[var(--muted)]">
+              {progress !== null && progress < 1 ? `กำลังอัปโหลด ${Math.round(progress * 100)}%` : "กำลังตรวจข้อมูลภาพ กรุณารอ"}
+            </span>}
           </div>
+          {loading === "upload" && progress !== null && (
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--line)]" role="progressbar" aria-label="ความคืบหน้าการอัปโหลด" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+              <div className="h-full rounded-full bg-[var(--accent)] transition-[width]" style={{ width: `${progress * 100}%` }} />
+            </div>
+          )}
         </section>
 
         <aside className="surface space-y-5 p-4 sm:p-5">
@@ -134,7 +144,8 @@ export default function UploadBox() {
               <dl className="mt-3 space-y-3 text-sm">
                 <div><dt className="font-semibold text-[var(--ink)]">ขนาดภาพ</dt><dd className="text-[var(--muted)]">{formatNumber(requirements.min_size, 0)}–{formatNumber(requirements.max_size, 0)} พิกเซลต่อด้าน</dd></div>
                 <div><dt className="font-semibold text-[var(--ink)]">สีและระบบพิกัด</dt><dd className="text-[var(--muted)]">อย่างน้อย {requirements.min_bands} แถบสำหรับ RGB และระบบพิกัดแบบฉาย เช่น UTM</dd></div>
-                <div><dt className="font-semibold text-[var(--ink)]">ความละเอียด (GSD)</dt><dd className="text-[var(--muted)]">ไม่เกิน {requirements.max_gsd} เมตร/พิกเซล ค่าต่ำกว่า {requirements.recommended_min_gsd} ใช้ได้พร้อมคำเตือน</dd></div>
+                <div><dt className="font-semibold text-[var(--ink)]">ความละเอียด (GSD)</dt><dd className="text-[var(--muted)]">ไม่เกิน {requirements.max_gsd} เมตร/พิกเซล ค่าต่ำกว่า {requirements.recommended_min_gsd} ใช้ได้พร้อมคำเตือน</dd>
+                  <dd className="mt-1 text-xs leading-5 text-[var(--muted)]">GSD คือขนาดพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 หมายถึง 1 พิกเซลกว้าง 30 ซม. ค่ายิ่งน้อยภาพยิ่งละเอียด</dd></div>
               </dl>
             ) : <p className="mt-2 text-sm leading-6 text-[var(--muted)]">ระบบตรวจขนาดภาพ ระบบพิกัด และความละเอียดหลังส่งไฟล์</p>}
           </div>

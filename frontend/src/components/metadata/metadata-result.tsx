@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import UIcon from "@/components/ui/uicon";
@@ -16,19 +16,32 @@ export default function MetadataResult() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [historyWarning, setHistoryWarning] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const controller = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!loading) return;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [loading]);
 
   async function detect() {
     if (!pending || loading) return;
     setLoading(true);
+    setElapsed(0);
     setError("");
+    controller.current = new AbortController();
     try {
-      const historySaved = await runAnalysis(pending);
+      const historySaved = await runAnalysis(pending, controller.current.signal);
       if (historySaved) router.push("/analysis");
       else setHistoryWarning(true);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "ตรวจจับไม่สำเร็จ กรุณาลองใหม่");
+      if (failure instanceof Error && failure.name === "AbortError") setError("ยกเลิกการตรวจจับแล้ว กดเริ่มตรวจจับเพื่อลองใหม่");
+      else setError(failure instanceof Error ? failure.message : "ตรวจจับไม่สำเร็จ กรุณาลองใหม่");
     } finally {
       setLoading(false);
+      controller.current = null;
     }
   }
 
@@ -42,6 +55,9 @@ export default function MetadataResult() {
   );
 
   const { metadata, validation } = data;
+  // Mirrors the backend tiling: 1024 px tiles that overlap by 128 px.
+  const tilesAcross = (size: number) => Math.max(1, Math.ceil((size - 128) / 896));
+  const tileCount = tilesAcross(metadata.width) * tilesAcross(metadata.height);
   return (
     <div className="space-y-4" aria-busy={loading}>
       <section className="surface space-y-4 p-4 sm:p-6">
@@ -56,9 +72,14 @@ export default function MetadataResult() {
           </div>
         </div>
         {[...validation.errors, ...validation.warnings].length > 0 && (
-          <ul className="list-disc space-y-1 rounded-xl bg-amber-50 p-4 pl-8 text-sm text-amber-950">
-            {[...validation.errors, ...validation.warnings].map((message) => <li key={message}>{message}</li>)}
-          </ul>
+          <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+            <ul className="list-disc space-y-1 pl-4">
+              {[...validation.errors, ...validation.warnings].map((message) => <li key={message}>{message}</li>)}
+            </ul>
+            {[...validation.errors, ...validation.warnings].some((message) => message.includes("GSD")) && (
+              <p className="mt-2 text-xs leading-5">GSD คือขนาดพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 เมตร/พิกเซล หมายถึง 1 พิกเซลกว้าง 30 ซม. ภาพที่ละเอียดกว่าที่โมเดลเคยเห็นตอนฝึกอาจทำให้แผงดูใหญ่ขึ้นและตรวจพบได้น้อยลง</p>
+            )}
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-4">
           {validation.is_valid && (pending ? (
@@ -69,12 +90,22 @@ export default function MetadataResult() {
           ) : (
             <Link href="/analysis" className="action action--primary">ดูผลตรวจจับ</Link>
           ))}
-          <Link href="/upload" className="action action--secondary">เลือกไฟล์อื่น</Link>
+          {loading
+            ? <button type="button" onClick={() => controller.current?.abort()} className="action action--secondary">ยกเลิก</button>
+            : <Link href="/upload" className="action action--secondary">เลือกไฟล์อื่น</Link>}
         </div>
         {validation.is_valid && pending && (
           <p className="text-xs leading-5 text-[var(--muted)]">เมื่อพบแผง ระบบจะส่งพิกัดและกำลังติดตั้งโดยประมาณไปยัง PVGIS เพื่อคำนวณผลผลิตโดยอัตโนมัติ</p>
         )}
-        {loading && <p role="status" className="text-sm text-[var(--accent)]">กำลังตรวจจับและสร้างภาพผลลัพธ์ เวลาที่ใช้ขึ้นอยู่กับขนาดภาพ</p>}
+        {validation.is_valid && pending && !loading && (
+          <p className="text-xs leading-5 text-[var(--muted)]">ภาพนี้จะถูกแบ่งตรวจ {tileCount} ส่วน ส่วนละ 1,024 × 1,024 px เวลาที่ใช้ขึ้นกับจำนวนส่วนและความเร็วเครื่อง</p>
+        )}
+        {loading && (
+          <div role="status" className="space-y-1 text-sm text-[var(--accent)]">
+            <p>กำลังตรวจจับ {tileCount} ส่วนภาพและสร้างภาพผลลัพธ์ · ผ่านไป {elapsed} วินาที</p>
+            <p className="text-xs text-[var(--muted)]">ปิดหน้านี้ได้ถ้ารอนาน แต่ผลจะไม่ถูกบันทึก ต้องกดเริ่มตรวจจับใหม่</p>
+          </div>
+        )}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
         {historyWarning && <p role="alert" className="text-sm text-amber-900">ผลล่าสุดพร้อมเปิดดูแล้ว แต่เบราว์เซอร์บันทึกประวัติไม่ได้</p>}
       </section>

@@ -6,14 +6,16 @@ export default function DetailPanel({
   description,
   icon,
   children,
+  defaultOpen = true,
 }: {
   title: string;
   description: string;
   icon: UIconName;
   children: ReactNode;
+  defaultOpen?: boolean;
 }) {
   return (
-    <details open className="group/detail surface">
+    <details open={defaultOpen} className="group/detail surface">
       <summary className="flex min-h-20 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3.5 hover:bg-[var(--canvas)] focus-visible:outline-offset-[-3px] group-open/detail:rounded-b-none group-open/detail:bg-[var(--canvas)] sm:gap-4 sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--wash)] text-[var(--accent)]">
           <UIcon name={icon} size={20} />

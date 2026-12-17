@@ -7,6 +7,7 @@ import shutil
 import uuid
 
 import rasterio
+from rasterio.warp import transform_geom
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
@@ -192,3 +193,28 @@ def region_labels(
         return recover_label_bounds(OUTPUT_DIR / f"{output_id}_result.jpg", shapes, (width, height))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="ไม่พบข้อมูลตำแหน่งป้าย") from None
+
+
+@router.get("/export-geojson/{output_id}")
+def export_geojson(output_id: uuid.UUID, saved_filename: str = Query(min_length=1, max_length=300)):
+    """Region outlines in WGS84, converted with the source GeoTIFF's own transform."""
+    if os.path.basename(saved_filename) != saved_filename or not is_geotiff(saved_filename):
+        raise HTTPException(status_code=400, detail="ชื่อไฟล์ไม่ถูกต้อง")
+    try:
+        shapes = json.loads((OUTPUT_DIR / f"{output_id}_regions.json").read_text())
+        with rasterio.open(UPLOAD_DIR / saved_filename) as src:
+            transform, crs = src.transform, src.crs
+    except (FileNotFoundError, rasterio.errors.RasterioIOError):
+        raise HTTPException(status_code=404, detail="ไม่พบไฟล์ต้นฉบับหรือขอบเขตของผลนี้") from None
+    if crs is None:
+        raise HTTPException(status_code=400, detail="ภาพนี้ไม่มีระบบพิกัด")
+
+    features = []
+    for region_id, points in shapes.items():
+        if len(points) < 3:
+            continue
+        ring = [transform * (x, y) for x, y in points]
+        ring.append(ring[0])
+        geometry = transform_geom(crs, "EPSG:4326", {"type": "Polygon", "coordinates": [ring]}, precision=8)
+        features.append({"type": "Feature", "geometry": geometry, "properties": {"region_id": int(region_id)}})
+    return {"type": "FeatureCollection", "features": features}

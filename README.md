@@ -22,7 +22,15 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open the [web app](http://127.0.0.1:3000) or [FastAPI documentation](http://127.0.0.1:8000/docs). GeoTIFF metadata validation works as soon as the API is running. To run detection, place an Ultralytics YOLO segmentation checkpoint at `backend/best.pt` or configure `SOLAR_MODEL_PATH`.
+Open the [web app](http://localhost:3000) or [FastAPI documentation](http://127.0.0.1:8000/docs). GeoTIFF metadata validation works as soon as the API is running. To run detection, place an Ultralytics YOLO segmentation checkpoint at `backend/best.pt` or configure `SOLAR_MODEL_PATH`.
+
+To show the **Try with sample image** button on the Upload page, copy any GeoTIFF that passes the checks below to `backend/sample.tif` (`*.tif` files are git-ignored, so each machine needs its own copy):
+
+```bash
+cp path/to/your-image.tif backend/sample.tif
+```
+
+Estimation assumptions (m² per kWp, panel direction and tilt, system loss, installation cost, electricity rate, self-use share, CO₂ factor and the minimum model score counted) are edited on the **Settings** page and stored in the browser.
 
 The API accepts one `.tif` or `.tiff` at a time with a projected CRS, at least three bands, image dimensions of 256–5,000 pixels on each axis, and a GSD above 0 and up to 0.6 m/pixel. GSD below 0.3 m/pixel is accepted with a warning.
 

@@ -5,8 +5,11 @@ import { useSearchParams } from "next/navigation";
 import UIcon from "@/components/ui/uicon";
 import DetectionImageViewer from "@/components/analysis/detection-image-viewer";
 import ReportLocationTable from "@/components/report/report-location-table";
+import ExportButtons from "@/components/ui/export-buttons";
+import ScoreHelp from "@/components/ui/score-help";
 import { formatNumber } from "@/lib/analysis/formatters";
 import { readAnalysis, useStorageReady } from "@/lib/analysis/storage";
+import { analysisView } from "@/lib/analysis/view";
 
 export default function AnalysisResult() {
   const id = useSearchParams().get("id");
@@ -30,6 +33,8 @@ export default function AnalysisResult() {
   const { metadata, detection: result } = record;
   const count = result.region_count ?? result.panel_count;
   const locations = result.detected_locations ?? [];
+  const view = analysisView(result);
+  const { totals } = view;
   const reportHref = record.id ? `/report?id=${encodeURIComponent(record.id)}` : "/report";
 
   return (
@@ -43,7 +48,7 @@ export default function AnalysisResult() {
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
               {count
-                ? "เลือกบริเวณจากรายการเพื่อดูบนภาพ หนึ่งบริเวณอาจครอบคลุมหลายแผง"
+                ? "ตรวจดูแต่ละบริเวณบนภาพ แล้วเอาเครื่องหมายถูกออกจากบริเวณที่ไม่ใช่แผง หนึ่งบริเวณอาจครอบคลุมหลายแผง"
                 : "ลองตรวจว่าภาพครอบคลุมตำแหน่งที่ต้องการและเห็นรายละเอียดของแผงชัดเจน"}
             </p>
           </div>
@@ -55,16 +60,22 @@ export default function AnalysisResult() {
           </div>
         </div>
         {count > 0 && (
-          <dl className="grid grid-cols-2 gap-3 border-t border-[var(--line)] bg-[var(--canvas)] px-4 py-3 sm:gap-5 sm:px-6">
-            <div><dt className="text-xs text-[var(--muted)]">คะแนนโมเดลเฉลี่ย</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(result.confidence)}%</dd></div>
-            <div><dt className="text-xs text-[var(--muted)]">พื้นที่ที่ตรวจพบ</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(result.detected_area_m2, 1)} <span className="text-sm font-medium">ตร.ม.</span></dd></div>
-          </dl>
+          <div className="border-t border-[var(--line)] bg-[var(--canvas)] px-4 py-3 sm:px-6">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
+              <div><dt className="text-xs text-[var(--muted)]">บริเวณที่นับรวม</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.count, 0)} <span className="text-sm font-medium">/ {formatNumber(count, 0)}</span></dd></div>
+              <div><dt className="text-xs text-[var(--muted)]">คะแนนโมเดลเฉลี่ย</dt><dd className="text-lg font-bold tabular-nums">{totals.averageConfidence === null ? "—" : `${formatNumber(totals.averageConfidence, 0)}%`}</dd></div>
+              <div><dt className="text-xs text-[var(--muted)]">พื้นที่ที่นับรวม</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.areaM2, 1)} <span className="text-sm font-medium">ตร.ม.</span></dd></div>
+              <div><dt className="text-xs text-[var(--muted)]">กำลังติดตั้งโดยประมาณ</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.capacityKwp, 1)} <span className="text-sm font-medium">kWp</span></dd></div>
+            </dl>
+            <ScoreHelp className="mt-2" />
+          </div>
         )}
       </section>
 
-      <DetectionImageViewer key={result.result_image} metadata={metadata} result={result} LocationTable={ReportLocationTable} showEnergy={count > 0} />
+      <DetectionImageViewer key={result.result_image} metadata={metadata} result={result} view={view} LocationTable={ReportLocationTable} showEnergy={count > 0} />
 
       <div className="flex flex-wrap items-center gap-3">
+        <ExportButtons record={record} view={view} />
         <Link href="/upload" className="action action--secondary">วิเคราะห์ไฟล์ใหม่</Link>
         {locations.length === 0 && count > 0 && <p className="text-sm text-[var(--muted)]">ผลเดิมไม่มีพิกัดรายบริเวณ</p>}
       </div>

@@ -4,10 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
-import { formatAnalysisDate, formatNumber } from "@/lib/analysis/formatters";
-import { regionalProduction } from "@/lib/analysis/pvgis";
-import { readHistory, readPvgis, useStorageReady, writeHistory } from "@/lib/analysis/storage";
+import { formatAnalysisDate, formatKwh, formatNumber } from "@/lib/analysis/formatters";
+import { readHistory, useStorageReady, writeHistory } from "@/lib/analysis/storage";
 import type { AnalysisRecord } from "@/lib/analysis/types";
+import { analysisView } from "@/lib/analysis/view";
 
 export default function HistoryPage() {
   const ready = useStorageReady();
@@ -77,7 +77,9 @@ export default function HistoryPage() {
             <p className="px-5 py-8 text-center text-sm text-[var(--muted)]">ไม่พบไฟล์ที่ตรงกับคำค้น</p>
           ) : (
             <ul className="divide-y divide-[var(--line)]">
-              {results.map((item) => (
+              {results.map((item) => {
+                const view = analysisView(item.detection);
+                return (
                 <li key={item.id} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                   <div className="min-w-0">
                     <div className="flex items-start gap-3">
@@ -91,10 +93,10 @@ export default function HistoryPage() {
                     </div>
                     <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                       {[
-                        ["บริเวณที่พบ", formatNumber(item.detection.region_count ?? item.detection.panel_count ?? 0, 0)],
-                        ["พื้นที่ที่ตรวจพบ", `${formatNumber(item.detection.detected_area_m2, 1)} ตร.ม.`],
-                        ["กำลังติดตั้งโดยประมาณ", `${formatNumber(item.detection.capacity_kwp, 1)} kWp`],
-                        ["พลังงานจาก PVGIS", yearlyProduction(item.detection)],
+                        ["บริเวณที่นับรวม", formatNumber(view.totals.count, 0)],
+                        ["พื้นที่ที่นับรวม", `${formatNumber(view.totals.areaM2, 1)} ตร.ม.`],
+                        ["กำลังติดตั้งโดยประมาณ", `${formatNumber(view.totals.capacityKwp, 1)} kWp`],
+                        ["พลังงานจาก PVGIS", yearlyProduction(view)],
                       ].map(([label, value]) => (
                         <div key={label} className="min-w-0">
                           <dt className="text-xs text-[var(--muted)]">{label}</dt>
@@ -113,7 +115,8 @@ export default function HistoryPage() {
                     </button>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </section>
@@ -122,9 +125,8 @@ export default function HistoryPage() {
   );
 }
 
-function yearlyProduction({ result_image, detected_locations = [] }: AnalysisRecord["detection"]) {
-  const estimate = regionalProduction(detected_locations, readPvgis(result_image).regions);
-  if (!estimate) return "ยังไม่ได้คำนวณ";
-  const coverage = estimate.count < detected_locations.length ? ` · ${estimate.count}/${detected_locations.length} บริเวณ` : "";
-  return `${formatNumber(estimate.yearlyKwh)} kWh/ปี${coverage}`;
+function yearlyProduction({ production, totals }: ReturnType<typeof analysisView>) {
+  if (!production) return "เปิดรายงานเพื่อคำนวณ";
+  const coverage = production.count < totals.count ? ` · ${production.count}/${totals.count} บริเวณ` : "";
+  return `${formatKwh(production.yearlyKwh)} kWh/ปี${coverage}`;
 }
