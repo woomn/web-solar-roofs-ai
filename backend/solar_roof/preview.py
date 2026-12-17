@@ -6,7 +6,7 @@ import rasterio
 from PIL import Image, ImageDraw, ImageFont
 
 from .config import MAX_PREVIEW_SIZE
-from .geotiff import read_rgb_from_geotiff
+from .geotiff import image_band_limits, read_rgb_from_geotiff
 
 
 def layout_region_labels(regions, image_size):
@@ -142,7 +142,8 @@ def save_preview_and_result_images(
 ):
     """Render preview images and return label bounds in original image pixels."""
     with rasterio.open(tif_path) as src:
-        rgb = read_rgb_from_geotiff(src)
+        limits = None if set(src.dtypes[:3]) == {"uint8"} else image_band_limits(src)
+        rgb = read_rgb_from_geotiff(src, limits=limits)
         width = src.width
         height = src.height
 

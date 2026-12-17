@@ -19,9 +19,18 @@ from .geometry import (
     deduplicate_detections,
     equal_area_crs,
     image_ground_area,
+    merge_tile_detections,
     polygon_area_pixels,
 )
-from .geotiff import generate_tile_windows, is_geotiff, metric_resolution, save_tile_png, validate_metadata
+from .geotiff import (
+    generate_tile_windows,
+    image_band_limits,
+    is_geotiff,
+    metric_resolution,
+    save_tile_png,
+    tile_core_ranges,
+    validate_metadata,
+)
 from .preview import save_preview_and_result_images
 
 logger = logging.getLogger(__name__)
@@ -84,6 +93,7 @@ def detect_geotiff(saved_filename: str):
 
             crs_epsg = crs.to_epsg() if crs else None
             crs_string = str(crs) if crs else None
+            band_limits = None if set(src.dtypes[:3]) == {"uint8"} else image_band_limits(src)
 
         yolo_model = get_model()
 
@@ -102,13 +112,16 @@ def detect_geotiff(saved_filename: str):
         detections = []
         tile_count = 0
 
+        core_columns = tile_core_ranges(width)
+        core_rows = tile_core_ranges(height)
+
         with TemporaryDirectory() as temp_dir:
             for window, x_offset, y_offset in generate_tile_windows(width, height):
                 tile_count += 1
 
                 tile_png_path = Path(temp_dir) / "tile.png"
 
-                save_tile_png(tif_path, window, tile_png_path)
+                save_tile_png(tif_path, window, tile_png_path, limits=band_limits)
 
                 results = yolo_model.predict(
                     source=str(tile_png_path),
@@ -147,6 +160,25 @@ def detect_geotiff(saved_filename: str):
                             # Return confidence as a percentage.
                             confidence = float(conf_values[index] * 100)
 
+                        # A mask touching a tile edge inside the image may continue in the next tile.
+                        edge = 2
+                        tile_right = x_offset + window.width
+                        tile_bottom = y_offset + window.height
+                        clipped = bool(
+                            (x_offset > 0 and np.min(global_polygon[:, 0]) <= x_offset + edge)
+                            or (y_offset > 0 and np.min(global_polygon[:, 1]) <= y_offset + edge)
+                            or (tile_right < width and np.max(global_polygon[:, 0]) >= tile_right - edge)
+                            or (tile_bottom < height and np.max(global_polygon[:, 1]) >= tile_bottom - edge)
+                        )
+
+                        # Each pixel is owned by one tile, so overlapping tiles do not count it twice.
+                        # Use the bounding-box centre: masks can be self-touching, which makes a centroid unreliable.
+                        centre_x = float(np.min(global_polygon[:, 0]) + np.max(global_polygon[:, 0])) / 2
+                        centre_y = float(np.min(global_polygon[:, 1]) + np.max(global_polygon[:, 1])) / 2
+                        column_low, column_high = core_columns[x_offset]
+                        row_low, row_high = core_rows[y_offset]
+                        in_core = column_low <= centre_x < column_high and row_low <= centre_y < row_high
+
                         x1 = float(np.min(global_polygon[:, 0]))
                         y1 = float(np.min(global_polygon[:, 1]))
                         x2 = float(np.max(global_polygon[:, 0]))
@@ -158,10 +190,13 @@ def detect_geotiff(saved_filename: str):
                                 "area_px": area_px,
                                 "confidence": confidence,
                                 "bbox": [x1, y1, x2, y2],
+                                "tile": tile_count,
+                                "clipped": clipped,
+                                "core": in_core,
                             }
                         )
 
-        detections = deduplicate_detections(detections)
+        detections = deduplicate_detections(merge_tile_detections(detections))
 
         total_mask_pixel_area = sum(item["area_px"] for item in detections)
 

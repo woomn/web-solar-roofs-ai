@@ -2,6 +2,8 @@
 
 import numpy as np
 from rasterio.crs import CRS
+from shapely.geometry import MultiPolygon, Polygon
+from shapely.ops import unary_union
 from rasterio.warp import transform as transform_coords
 
 
@@ -170,3 +172,101 @@ def deduplicate_detections(detections, iou_threshold: float = 0.5):
             kept.append(detection)
 
     return kept
+
+
+def _shape(points):
+    shape = Polygon(points)
+    if not shape.is_valid:
+        shape = shape.buffer(0)
+    if isinstance(shape, MultiPolygon):
+        shape = max(shape.geoms, key=lambda part: part.area)
+    return shape
+
+
+def _largest_polygon(shape):
+    if isinstance(shape, MultiPolygon):
+        return max(shape.geoms, key=lambda part: part.area)
+    return shape
+
+
+def merge_tile_detections(detections, overlap_ratio: float = 0.2, whole_ratio: float = 0.9):
+    """Combine detections of one region that came from different overlapping tiles.
+
+    Each detection needs ``tile`` (an id for the tile it came from) and ``clipped``
+    (True when its mask touches an edge of that tile that lies inside the image). An optional
+    ``core`` flag says whether the mask's centre lies in the part of the image its tile is
+    responsible for. A group is kept only when at least one member is a core mask, so a mask
+    seen only by a tile that does not own that spot is dropped, as it would have been without
+    overlapping tiles.
+
+    Masks from different tiles are grouped when their overlap covers at least
+    ``overlap_ratio`` of the smaller mask. Within a group, an unclipped mask that already
+    covers ``whole_ratio`` of the group's combined area is kept as it is, because a tile saw
+    the region whole. Otherwise the pieces are joined into one outline. Masks from the same
+    tile are never grouped with each other, so the model's own separation of nearby regions
+    is kept.
+    """
+    items = []
+    for detection in detections:
+        shape = _shape(detection["polygon"])
+        if shape.is_empty or shape.area <= 0:
+            continue
+        items.append((detection, shape))
+
+    parent = list(range(len(items)))
+
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for i, (first, first_shape) in enumerate(items):
+        for j in range(i + 1, len(items)):
+            second, second_shape = items[j]
+            if first["tile"] == second["tile"]:
+                continue
+            if bbox_iou(first["bbox"], second["bbox"]) == 0 and not first_shape.intersects(second_shape):
+                continue
+            shared = first_shape.intersection(second_shape).area
+            if shared >= overlap_ratio * min(first_shape.area, second_shape.area):
+                parent[find(i)] = find(j)
+
+    groups = {}
+    for index in range(len(items)):
+        groups.setdefault(find(index), []).append(items[index])
+
+    merged = []
+    for members in groups.values():
+        if not any(detection.get("core", True) for detection, _ in members):
+            continue
+        confidence = max(detection["confidence"] for detection, _ in members)
+        if len(members) == 1:
+            detection, _ = members[0]
+            merged.append({**detection, "confidence": confidence})
+            continue
+
+        union = unary_union([shape for _, shape in members])
+        whole = [
+            (detection, shape) for detection, shape in members
+            if not detection["clipped"] and shape.area >= whole_ratio * union.area
+        ]
+        if whole:
+            detection, shape = max(whole, key=lambda item: item[1].area)
+            merged.append({**detection, "confidence": confidence})
+            continue
+
+        outline = _largest_polygon(union.buffer(0))
+        polygon = np.asarray(outline.exterior.coords[:-1], dtype=np.float64)
+        x1, y1, x2, y2 = outline.bounds
+        merged.append({
+            "polygon": polygon,
+            "area_px": polygon_area_pixels(polygon),
+            "confidence": confidence,
+            "bbox": [float(x1), float(y1), float(x2), float(y2)],
+            "tile": members[0][0]["tile"],
+            "clipped": False,
+            "core": True,
+        })
+
+    return merged

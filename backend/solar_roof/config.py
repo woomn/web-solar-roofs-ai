@@ -15,5 +15,7 @@ MIN_BANDS = 3
 RECOMMENDED_MIN_GSD = 0.3
 MAX_GSD = 0.6
 TILE_SIZE = 1024
+# Neighbouring tiles share this many pixels, so a panel cut by one tile edge is seen whole in the next.
+TILE_OVERLAP = 128
 YOLO_CONF_THRESHOLD = 0.25
 MAX_PREVIEW_SIZE = 2200
