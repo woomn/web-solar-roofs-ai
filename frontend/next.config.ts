@@ -3,12 +3,16 @@ import type { NextConfig } from "next";
 const backendUrl = (process.env.SOLAR_BACKEND_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
+  // `next dev` blocks its client scripts for hosts other than localhost, which left every
+  // button dead when the app was opened at http://127.0.0.1:3000 as the README suggests.
+  allowedDevOrigins: ["127.0.0.1"],
   async rewrites() {
     return [
       { source: "/api/solar/requirements", destination: `${backendUrl}/requirements` },
       { source: "/api/solar/sample-geotiff", destination: `${backendUrl}/sample-geotiff` },
       { source: "/api/solar/detect-geotiff", destination: `${backendUrl}/detect-geotiff` },
       { source: "/api/solar/region-labels/:outputId", destination: `${backendUrl}/region-labels/:outputId` },
+      { source: "/api/solar/export-geojson/:outputId", destination: `${backendUrl}/export-geojson/:outputId` },
       { source: "/api/solar/outputs/:file", destination: `${backendUrl}/outputs/:file` },
     ];
   },

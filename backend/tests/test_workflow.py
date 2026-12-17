@@ -53,7 +53,7 @@ class AnalysisWorkflowTests(unittest.TestCase):
     def test_api_routes_remain_available(self):
         self.assertEqual(
             set(app.openapi()["paths"]),
-            {"/", "/requirements", "/analyze-geotiff", "/sample-geotiff", "/detect-geotiff", "/region-labels/{output_id}"},
+            {"/", "/requirements", "/analyze-geotiff", "/sample-geotiff", "/detect-geotiff", "/region-labels/{output_id}", "/export-geojson/{output_id}"},
         )
         self.assertIn("/outputs", {route.path for route in app.routes if isinstance(route, Mount)})
 
@@ -103,6 +103,15 @@ class AnalysisWorkflowTests(unittest.TestCase):
             api.region_labels(output_id, result["image_width"], result["image_height"]),
             {1: [left, top, right, bottom]},
         )
+        geojson = api.export_geojson(output_id, metadata["saved_filename"])
+        [feature] = geojson["features"]
+        self.assertEqual(feature["properties"], {"region_id": 1})
+        ring = feature["geometry"]["coordinates"][0]
+        self.assertEqual(len(ring), 5)
+        lon, lat = ring[0]
+        self.assertTrue(100 < lon < 101 and 13 < lat < 14, (lon, lat))
+        with self.assertRaises(HTTPException):
+            api.export_geojson(output_id, "../" + metadata["saved_filename"])
         for field in ("input_preview", "result_image"):
             path = self.output_dir / Path(result[field]).name
             self.assertTrue(path.read_bytes().startswith(b"\xff\xd8"))

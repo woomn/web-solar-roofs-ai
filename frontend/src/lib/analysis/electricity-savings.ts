@@ -24,13 +24,13 @@ export function electricitySavings(costs: ElectricityCosts, monthlyKwh: number |
 }
 
 
-export function savingsByMonth(costsByMonth: MonthlyElectricityCosts, production?: PvgisEstimate["monthly"]) {
+export function savingsByMonth(costsByMonth: MonthlyElectricityCosts, production?: PvgisEstimate["monthly"], fallback?: ElectricityCosts) {
   const energyByMonth = new Map(production?.map(({ month, kwh }) => [month, kwh]));
   const months = Array.from({ length: 12 }, (_, index) => index + 1);
   const hasEstimateInputs = (costs: ElectricityCosts | undefined): costs is ElectricityCosts =>
     costs?.unitRate != null && costs.selfUsePercent != null;
   const referenceMonth = months.find((month) => hasEstimateInputs(costsByMonth[month]));
-  const reference = referenceMonth === undefined ? undefined : costsByMonth[referenceMonth];
+  const reference = referenceMonth === undefined ? (hasEstimateInputs(fallback) ? fallback : undefined) : costsByMonth[referenceMonth];
 
   const values = months.map((month) => {
     const saved = costsByMonth[month] ?? blankCosts;

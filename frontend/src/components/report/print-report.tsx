@@ -1,33 +1,38 @@
 import Image from "next/image";
 
 import { outputUrl } from "@/lib/analysis/api";
-import { areaPerKwp, defaultMount, pvgisMonths, pvgisTotals, regionalProduction, type PvgisResults } from "@/lib/analysis/pvgis";
-import { areaFormula, formatAnalysisDate, formatNumber } from "@/lib/analysis/formatters";
-import type { DetectedLocation, DetectionResult, GeoTiffAnalysis } from "@/lib/analysis/types";
+import { pvgisMonths, pvgisTotals } from "@/lib/analysis/pvgis";
+import { regionCapacity } from "@/lib/analysis/pvgis-run";
+import { areaFormula, formatAnalysisDate, formatBaht, formatKwh, formatNumber } from "@/lib/analysis/formatters";
+import { aspectLabel } from "@/lib/analysis/settings";
+import type { DetectionResult, GeoTiffAnalysis } from "@/lib/analysis/types";
+import { investment, panelLifetimeYears, type AnalysisView } from "@/lib/analysis/view";
 
 export default function PrintReport({
   metadata,
   result,
-  detectedRegionCount,
-  locations,
+  view,
   analyzedAt,
   imageStatus,
-  pvgis,
 }: {
   metadata: GeoTiffAnalysis;
   result: DetectionResult;
-  detectedRegionCount: number;
-  locations: DetectedLocation[];
+  view: AnalysisView;
   analyzedAt: string | null;
   imageStatus: "loading" | "ready" | "error";
-  pvgis: PvgisResults;
 }) {
-  const regional = regionalProduction(locations, pvgis.regions);
+  const { settings, totals, pvgis, production: regional } = view;
+  const locations = view.legacy ? [] : view.included;
+  const detectedRegionCount = totals.count;
+  const removedCount = view.allLocations.length - view.included.length;
   const energyEstimates = pvgisTotals(regional ?? undefined);
-  const mount = pvgis.site?.settings ?? defaultMount;
+  const tiltText = settings.tiltMode === "optimal" ? "มุมเอียงที่ PVGIS แนะนำตามพิกัดของแต่ละบริเวณ" : `มุมเอียง ${settings.tilt}°`;
+  const calculatedKwp = locations.reduce((sum, location) =>
+    sum + (pvgis.regions[location.region_id] ? regionCapacity(location, settings.areaPerKwp) ?? 0 : 0), 0);
+  const money = regional ? investment(calculatedKwp, regional.yearlyKwh, settings) : null;
   const crsText = metadata.metadata.crs_epsg
     ? `EPSG:${metadata.metadata.crs_epsg}`
-    : (metadata.metadata.crs ?? "Unknown");
+    : (metadata.metadata.crs ?? "ไม่มีข้อมูล");
 
   const reportDate = new Date().toLocaleDateString("th-TH", {
     year: "numeric",
@@ -42,12 +47,12 @@ export default function PrintReport({
 
   const detectedAreaPercent =
     imageAreaM2 && imageAreaM2 > 0
-      ? (result.detected_area_m2 / imageAreaM2) * 100
+      ? (totals.areaM2 / imageAreaM2) * 100
       : null;
 
   const confidenceInterpretation = detectedRegionCount === 0
     ? "โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้ หากพื้นที่เป้าหมายมีแผงที่ทราบอยู่แล้ว ควรตรวจความละเอียดของภาพและขอบเขตที่ถ่าย"
-    : "คะแนนโมเดลใช้ประกอบการตรวจทาน ควรพิจารณาภาพผลตรวจจับและข้อมูลพื้นที่ร่วมด้วย";
+    : `คะแนนโมเดลคือความมั่นใจของโมเดล ไม่ใช่ความแม่นยำของระบบ ${removedCount > 0 ? `ผู้ใช้ตรวจทานแล้วตัดออก ${removedCount} บริเวณ (ตัดเองหรือคะแนนต่ำกว่า ${settings.minConfidence}%) ` : ""}ควรพิจารณาภาพผลตรวจจับร่วมด้วย`;
 
   return (
     <article className="official-report">
@@ -112,17 +117,17 @@ export default function PrintReport({
         <p className="official-paragraph">
           จากการวิเคราะห์ไฟล์ภาพ {metadata.filename}{" "}
           ระบบตรวจพบพื้นที่ที่คาดว่าเป็น Solar Rooftop จำนวน{" "}
-          {formatNumber(detectedRegionCount, 0)} regions
-          {detectedRegionCount > 0 && ` คะแนนโมเดลเฉลี่ย ${formatNumber(result.confidence)}%`}
-          {" "}พื้นที่รวมที่ตรวจพบประมาณ {formatNumber(result.detected_area_m2, 2)}{" "}
+          {formatNumber(detectedRegionCount, 0)} บริเวณ
+          {totals.averageConfidence !== null && ` คะแนนโมเดลเฉลี่ย ${formatNumber(totals.averageConfidence, 0)}%`}
+          {" "}พื้นที่รวมที่ตรวจพบประมาณ {formatNumber(totals.areaM2, 2)}{" "}
           ตารางเมตร
         </p>
 
         <p className="official-paragraph">
           เมื่อนำพื้นที่ดังกล่าวมาประมาณกำลังผลิตติดตั้งเบื้องต้น
-          โดยใช้สมมติฐานพื้นที่ 5.5 ตารางเมตรต่อ 1 kWp
+          โดยใช้สมมติฐานพื้นที่ {settings.areaPerKwp} ตารางเมตรต่อ 1 kWp
           ระบบประเมินกำลังผลิตติดตั้งได้ประมาณ{" "}
-          {formatNumber(result.capacity_kwp, 2)} kWp
+          {formatNumber(totals.capacityKwp, 2)} kWp
           {regional && ` ผลผลิตจาก PVGIS รวมจาก ${regional.count} ใน ${locations.length} บริเวณ`}
         </p>
 
@@ -144,25 +149,25 @@ export default function PrintReport({
             <tr>
               <td style={{ textAlign: "center" }}>1</td>
               <td>จำนวนพื้นที่ Solar Rooftop ที่ตรวจพบ</td>
-              <td>{formatNumber(detectedRegionCount, 0)} regions</td>
+              <td>{formatNumber(detectedRegionCount, 0)} บริเวณ</td>
             </tr>
 
             <tr>
               <td style={{ textAlign: "center" }}>2</td>
-              <td>ค่าความเชื่อมั่นเฉลี่ยของโมเดล</td>
-              <td>{detectedRegionCount ? `${formatNumber(result.confidence)}%` : "—"}</td>
+              <td>คะแนนโมเดลเฉลี่ย (ความมั่นใจของโมเดล)</td>
+              <td>{totals.averageConfidence === null ? "—" : `${formatNumber(totals.averageConfidence, 0)}%`}</td>
             </tr>
 
             <tr>
               <td style={{ textAlign: "center" }}>3</td>
               <td>พื้นที่ Solar Rooftop รวมที่ตรวจพบ</td>
-              <td>{formatNumber(result.detected_area_m2, 2)} ตารางเมตร</td>
+              <td>{formatNumber(totals.areaM2, 2)} ตารางเมตร</td>
             </tr>
 
             <tr>
               <td style={{ textAlign: "center" }}>4</td>
               <td>กำลังผลิตติดตั้งโดยประมาณ</td>
-              <td>{formatNumber(result.capacity_kwp, 2)} kWp</td>
+              <td>{formatNumber(totals.capacityKwp, 2)} kWp</td>
             </tr>
 
             <tr>
@@ -171,7 +176,7 @@ export default function PrintReport({
               <td>
                 {!energyEstimates.length && "ยังไม่ได้คำนวณ"}
                 {energyEstimates.map(({ period, kwh }) => (
-                  <div key={period}>{formatNumber(kwh)} kWh/{period}</div>
+                  <div key={period}>{formatKwh(kwh)} kWh/{period}</div>
                 ))}
               </td>
             </tr>
@@ -181,10 +186,28 @@ export default function PrintReport({
               <td>สัดส่วนพื้นที่ Solar Rooftop ต่อพื้นที่ภาพทั้งหมด</td>
               <td>
                 {detectedAreaPercent !== null
-                  ? `${formatNumber(detectedAreaPercent, 4)}%`
-                  : "N/A"}
+                  ? `${formatNumber(detectedAreaPercent, 2)}%`
+                  : "ไม่มีข้อมูล"}
               </td>
             </tr>
+            {money && (
+              <>
+                <tr>
+                  <td style={{ textAlign: "center" }}>7</td>
+                  <td>เงินลงทุนและระยะคืนทุนโดยประมาณ</td>
+                  <td>
+                    <div>{formatBaht(money.costBaht)} บาท</div>
+                    <div>ประหยัด {formatBaht(money.yearlySavingBaht)} บาท/ปี</div>
+                    <div>คืนทุน {money.paybackYears === null ? "—" : `${formatNumber(money.paybackYears, 1)} ปี`}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style={{ textAlign: "center" }}>8</td>
+                  <td>ปริมาณ CO₂ ที่ลดได้โดยประมาณ</td>
+                  <td>{formatNumber(money.yearlyCo2Tonnes, 1)} ตัน/ปี</td>
+                </tr>
+              </>
+            )}
           </tbody>
         </table>
       </section>
@@ -217,22 +240,22 @@ export default function PrintReport({
               <th>ขนาดภาพ</th>
               <td>
                 {formatNumber(metadata.metadata.width, 0)} ×{" "}
-                {formatNumber(metadata.metadata.height, 0)} pixels
+                {formatNumber(metadata.metadata.height, 0)} พิกเซล
               </td>
             </tr>
 
             <tr>
-              <th>จำนวน Band</th>
+              <th>จำนวนแถบข้อมูล (Band)</th>
               <td>
                 {metadata.metadata.bands
-                  ? `${metadata.metadata.bands} bands`
-                  : "N/A"}
+                  ? `${metadata.metadata.bands} แถบ`
+                  : "ไม่มีข้อมูล"}
               </td>
             </tr>
 
             <tr>
               <th>ชนิดข้อมูลภาพ</th>
-              <td>{metadata.metadata.dtype ?? "N/A"}</td>
+              <td>{metadata.metadata.dtype ?? "ไม่มีข้อมูล"}</td>
             </tr>
 
             <tr>
@@ -244,30 +267,30 @@ export default function PrintReport({
               <th>ประเภท CRS</th>
               <td>
                 {metadata.metadata.crs_is_projected === undefined
-                  ? "N/A"
+                  ? "ไม่มีข้อมูล"
                   : metadata.metadata.crs_is_projected
-                    ? "Projected CRS"
-                    : "Geographic CRS"}
+                    ? "ระบบพิกัดแบบฉาย (Projected)"
+                    : "ระบบพิกัดภูมิศาสตร์ (Geographic)"}
               </td>
             </tr>
 
             <tr>
-              <th>Ground Sampling Distance</th>
+              <th>ความละเอียดภาพ (GSD)</th>
               <td>
                 {formatNumber(metadata.metadata.gsd_x, 4)} ×{" "}
-                {formatNumber(metadata.metadata.gsd_y, 4)} m/pixel
+                {formatNumber(metadata.metadata.gsd_y, 4)} เมตร/พิกเซล
               </td>
             </tr>
 
             <tr>
-              <th>Pixel Area</th>
+              <th>พื้นที่ต่อพิกเซล</th>
               <td>
                 {metadata.metadata.pixel_area_m2 !== null
                   ? `${formatNumber(
                       metadata.metadata.pixel_area_m2,
                       4,
-                    )} m²/pixel`
-                  : "N/A"}
+                    )} ตร.ม./พิกเซล`
+                  : "ไม่มีข้อมูล"}
               </td>
             </tr>
 
@@ -276,7 +299,7 @@ export default function PrintReport({
               <td>
                 {imageAreaM2 !== null
                   ? `${formatNumber(imageAreaM2, 2)} ตารางเมตร`
-                  : "N/A"}
+                  : "ไม่มีข้อมูล"}
               </td>
             </tr>
           </tbody>
@@ -301,13 +324,15 @@ export default function PrintReport({
         </p>
 
         <ul className="official-list">
-          <li>พื้นที่ติดตั้งโดยประมาณ 5.5 ตารางเมตร ต่อ 1 kWp</li>
-          {regional && <li>PVGIS เลือกมุมเอียงแนะนำตามพิกัดของแต่ละบริเวณ โดยใช้ทิศทางแผง {mount.aspect === "0" ? "ทิศใต้" : `${mount.aspect}°`} และการสูญเสีย {mount.loss}%</li>}
+          <li>พื้นที่ติดตั้งโดยประมาณ {settings.areaPerKwp} ตารางเมตร ต่อ 1 kWp</li>
+          {regional && <li>PVGIS ใช้{tiltText} แผงหัน{aspectLabel(settings.aspect)} และการสูญเสีย {settings.loss}%</li>}
+          {money && <li>ความคุ้มค่าคิดจากราคาติดตั้ง {formatBaht(settings.installCostPerKwp)} บาท/kWp ค่าไฟ {formatNumber(settings.unitRate)} บาท/หน่วย ใช้ไฟเองร้อยละ {settings.selfUsePercent} และค่าการปล่อย CO₂ {settings.co2PerKwh} kgCO₂e/หน่วย ไม่รวมการขายไฟส่วนเกิน ค่าบำรุงรักษา และการเสื่อมของแผง (ผลตอบแทนสุทธิ {panelLifetimeYears} ปี ≈ {formatBaht(money.lifetimeNetBaht)} บาท)</li>}
+          {removedCount > 0 && <li>ไม่นับ {removedCount} บริเวณที่ผู้ใช้ตรวจทานแล้วว่าไม่ใช่แผง หรือคะแนนโมเดลต่ำกว่า {settings.minConfidence}%</li>}
           {regional && <li>ผลผลิตรวมจาก PVGIS คือผลรวมของบริเวณที่คำนวณสำเร็จโดยใช้พิกัดและกำลังติดตั้งของแต่ละบริเวณ
             {regional.period ? ` อ้างอิงข้อมูล ค.ศ. ${regional.period.from}–${regional.period.to}` : ""}
           </li>}
           <li>
-            Region หมายถึงพื้นที่หรือ mask ที่โมเดลตรวจพบ
+            บริเวณ (region) หมายถึงพื้นที่หรือ mask ที่โมเดลตรวจพบ
             ไม่ใช่จำนวนแผงโซลาร์เซลล์จริงแบบแยกแผง
           </li>
           <li>
@@ -348,8 +373,8 @@ export default function PrintReport({
 
         <p className="official-paragraph">
           ตารางต่อไปนี้แสดงตำแหน่งของพื้นที่ Solar Rooftop ที่ตรวจพบทั้งหมด
-          จากผลการตรวจจับจำนวน {formatNumber(locations.length, 0)} regions
-          พร้อมค่าความเชื่อมั่น พื้นที่ และพิกัดละติจูด/ลองจิจูด
+          ที่นับรวมจำนวน {formatNumber(locations.length, 0)} บริเวณ
+          พร้อมคะแนนโมเดล พื้นที่ และพิกัดละติจูด/ลองจิจูด
           เพื่อใช้ประกอบการตรวจสอบตำแหน่งหรือการนำไปวิเคราะห์เชิงพื้นที่ต่อไป
         </p>
 
@@ -359,11 +384,11 @@ export default function PrintReport({
           <table className="official-table official-location-table">
             <thead>
               <tr>
-                <th>Region</th>
-                <th>Confidence</th>
-                <th>Area</th>
-                <th>Latitude</th>
-                <th>Longitude</th>
+                <th>บริเวณ</th>
+                <th>คะแนนโมเดล</th>
+                <th>พื้นที่</th>
+                <th>ละติจูด</th>
+                <th>ลองจิจูด</th>
                 {regional && <th>PVGIS (kWh/ปี)</th>}
               </tr>
             </thead>
@@ -377,26 +402,26 @@ export default function PrintReport({
                       <td style={{ textAlign: "center" }}>#{location.region_id}</td>
 
                       <td style={{ textAlign: "center" }}>
-                        {formatNumber(location.confidence, 2)}%
+                        {formatNumber(location.confidence, 0)}%
                       </td>
 
                       <td style={{ textAlign: "right" }}>
-                        {formatNumber(location.area_m2, 2)} m²
+                        {formatNumber(location.area_m2, 2)} ตร.ม.
                       </td>
 
                       <td style={{ textAlign: "right" }}>
                         {location.latitude !== null
                           ? formatNumber(location.latitude, 7)
-                          : "N/A"}
+                          : "—"}
                       </td>
 
                       <td style={{ textAlign: "right" }}>
                         {location.longitude !== null
                           ? formatNumber(location.longitude, 7)
-                          : "N/A"}
+                          : "—"}
                       </td>
                       {regional && <td style={{ textAlign: "right" }}>
-                        {production ? formatNumber(production.yearlyKwh) : "—"}
+                        {production ? formatKwh(production.yearlyKwh) : "—"}
                         {inclination !== undefined && (
                           <div>มุมแนะนำ {formatNumber(inclination, 1)}°</div>
                         )}
@@ -427,22 +452,22 @@ export default function PrintReport({
             <tr>
               <td>พื้นที่จริงของ Solar Rooftop</td>
               <td>
-                {areaFormula(result)}
+                {areaFormula(result)} (เฉพาะบริเวณที่นับรวม)
               </td>
-              <td>{formatNumber(result.detected_area_m2, 2)} m²</td>
+              <td>{formatNumber(totals.areaM2, 2)} ตร.ม.</td>
             </tr>
 
             <tr>
               <td>กำลังผลิตติดตั้งโดยประมาณ</td>
-              <td>พื้นที่ที่ตรวจพบ ÷ {areaPerKwp} ตร.ม./kWp</td>
-              <td>{formatNumber(result.capacity_kwp, 2)} kWp</td>
+              <td>พื้นที่ที่ตรวจพบ ÷ {settings.areaPerKwp} ตร.ม./kWp</td>
+              <td>{formatNumber(totals.capacityKwp, 2)} kWp</td>
             </tr>
 
             {energyEstimates.map(({ period, label, kwh }) => (
               <tr key={period}>
                 <td>พลังงานไฟฟ้า{label}โดยประมาณ</td>
                 <td>ประมาณการจาก PVGIS</td>
-                <td>{formatNumber(kwh)} kWh/{period}</td>
+                <td>{formatKwh(kwh)} kWh/{period}</td>
               </tr>
             ))}
           </tbody>
@@ -465,9 +490,9 @@ export default function PrintReport({
               {regional.monthly.slice(0, 6).map(({ month, kwh }, index) => (
                 <tr key={month}>
                   <td>{pvgisMonths[month - 1]}</td>
-                  <td>{formatNumber(kwh)}</td>
+                  <td>{formatKwh(kwh)}</td>
                   <td>{pvgisMonths[month + 5]}</td>
-                  <td>{formatNumber(regional.monthly[index + 6].kwh)}</td>
+                  <td>{formatKwh(regional.monthly[index + 6].kwh)}</td>
                 </tr>
               ))}
             </tbody>
@@ -477,7 +502,7 @@ export default function PrintReport({
         <div className="official-note">
           หมายเหตุ:
           ค่ากำลังผลิตติดตั้งและพลังงานไฟฟ้าเป็นการประมาณเบื้องต้น
-          พื้นที่ {areaPerKwp} ตารางเมตรต่อ 1 kWp ใช้ประมาณกำลังติดตั้ง
+          พื้นที่ {settings.areaPerKwp} ตารางเมตรต่อ 1 kWp ใช้ประมาณกำลังติดตั้ง
           และผลผลิตจาก PVGIS ขึ้นอยู่กับพิกัดและค่าระบบที่ใช้คำนวณ
           และไม่ควรใช้แทนการสำรวจภาคสนามหรือการออกแบบระบบผลิตไฟฟ้าจริง
         </div>
@@ -517,7 +542,7 @@ export default function PrintReport({
         </p>
 
         <p className="official-paragraph">
-          นอกจากนี้ ค่า region ที่แสดงในรายงานหมายถึงบริเวณหรือ mask
+          นอกจากนี้ จำนวนบริเวณที่แสดงในรายงานหมายถึงบริเวณหรือ mask
           ที่โมเดลตรวจพบ ไม่ได้หมายถึงจำนวนแผงโซลาร์เซลล์จริงแบบแยกแผง ดังนั้น
           หากต้องการนับจำนวนแผงจริง จำเป็นต้องใช้กระบวนการตรวจจับ หรือ
           annotation ที่ละเอียดกว่าในระดับรายแผง

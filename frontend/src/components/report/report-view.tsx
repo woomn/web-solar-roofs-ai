@@ -5,23 +5,24 @@ import Image from "next/image";
 import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
+import InvestmentSummary from "@/components/analysis/investment-summary";
 import PvgisSeasonalChart from "@/components/analysis/pvgis-seasonal-chart";
 import ElectricitySavingsPanel from "@/components/report/electricity-savings-panel";
 import PrintReport from "@/components/report/print-report";
 import DetailPanel from "@/components/ui/detail-panel";
+import ExportButtons from "@/components/ui/export-buttons";
+import ScoreHelp from "@/components/ui/score-help";
 import { outputUrl } from "@/lib/analysis/api";
-import { formatAnalysisDate, formatNumber } from "@/lib/analysis/formatters";
-import { regionalProduction } from "@/lib/analysis/pvgis";
-import { readPvgis } from "@/lib/analysis/storage";
+import { formatAnalysisDate, formatKwh, formatNumber } from "@/lib/analysis/formatters";
 import type { AnalysisRecord } from "@/lib/analysis/types";
+import { analysisView } from "@/lib/analysis/view";
 
 export default function ReportView({ record }: { record: AnalysisRecord }) {
   const [imageStatus, setImageStatus] = useState<"loading" | "ready" | "error">("loading");
   const { metadata, detection: result, analyzed_at: analyzedAt } = record;
-  const detectedRegionCount = result.region_count ?? result.panel_count;
-  const locations = result.detected_locations ?? [];
-  const pvgis = readPvgis(result.result_image);
-  const production = regionalProduction(locations, pvgis.regions);
+  const view = analysisView(result);
+  const { production, totals } = view;
+  const detectedRegionCount = totals.count;
   const calculatedCount = production?.count ?? 0;
   const reviewHref = record.id ? `/analysis?id=${encodeURIComponent(record.id)}` : "/analysis";
   const imageSize = `${formatNumber(metadata.metadata.width, 0)} × ${formatNumber(metadata.metadata.height, 0)} px`;
@@ -33,11 +34,9 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
       <PrintReport
         metadata={metadata}
         result={result}
-        detectedRegionCount={detectedRegionCount}
-        locations={locations}
+        view={view}
         analyzedAt={analyzedAt}
         imageStatus={imageStatus}
-        pvgis={pvgis}
       />
 
       <div className="no-print workspace space-y-5 sm:space-y-6">
@@ -66,18 +65,19 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
                   {imageStatus === "loading" ? "กำลังโหลดภาพ…" : "พิมพ์ / บันทึกเป็น PDF"}
                 </button>
               </div>
+              <ExportButtons record={record} view={view} />
               {detectedRegionCount > 0 && <p role="status" className="max-w-64 text-xs leading-5 text-[var(--muted)]">
-                ผล PVGIS พร้อม {calculatedCount} จาก {detectedRegionCount} บริเวณ
+                ผล PVGIS พร้อม {calculatedCount} จาก {detectedRegionCount} บริเวณที่นับรวม
                 {calculatedCount < detectedRegionCount && " · ฉบับพิมพ์ใช้ผลที่พร้อมในขณะพิมพ์"}
               </p>}
             </div>
           </div>
           <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 sm:grid-cols-4">
             {[
-              ["บริเวณที่พบ", formatNumber(detectedRegionCount, 0)],
-              ["คะแนนโมเดลเฉลี่ย", detectedRegionCount ? `${formatNumber(result.confidence)}%` : "—"],
-              ["พื้นที่ที่ตรวจพบ", `${formatNumber(result.detected_area_m2, 1)} ตร.ม.`],
-              ["พลังงานโดยประมาณต่อปี", production ? `${formatNumber(production.yearlyKwh)} kWh` : "—"],
+              ["บริเวณที่นับรวม", view.legacy ? formatNumber(detectedRegionCount, 0) : `${formatNumber(detectedRegionCount, 0)} / ${formatNumber(view.allLocations.length, 0)}`],
+              ["คะแนนโมเดลเฉลี่ย", totals.averageConfidence === null ? "—" : `${formatNumber(totals.averageConfidence, 0)}%`],
+              ["พื้นที่ที่นับรวม", `${formatNumber(totals.areaM2, 1)} ตร.ม.`],
+              ["พลังงานโดยประมาณต่อปี", production ? `${formatKwh(production.yearlyKwh)} kWh` : "—"],
             ].map(([label, value]) => (
               <div key={label}>
                 <dt className="text-sm text-slate-600">{label}</dt>
@@ -85,11 +85,18 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
               </div>
             ))}
           </dl>
-          {detectedRegionCount === 0 && <p className="mt-3 text-sm text-slate-600">โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้</p>}
+          {detectedRegionCount > 0 && <ScoreHelp className="mt-3" />}
+          {view.allLocations.length > detectedRegionCount && (
+            <p className="mt-2 text-sm text-slate-600">ตัดออก {view.allLocations.length - detectedRegionCount} บริเวณตามการตรวจทาน <Link href={reviewHref} className="font-semibold text-[var(--accent)] underline underline-offset-2">แก้ไขการตรวจทาน</Link></p>
+          )}
+          {detectedRegionCount === 0 && <p className="mt-3 text-sm text-slate-600">ไม่มีบริเวณที่นับรวมในรายงานนี้</p>}
         </header>
 
         {detectedRegionCount > 0 && (
-          <PvgisSeasonalChart resultImage={result.result_image} locations={locations} estimate={production} />
+          <section className="surface space-y-4 p-4 sm:p-6">
+            <InvestmentSummary view={view} />
+            <PvgisSeasonalChart view={view} />
+          </section>
         )}
 
         <ElectricitySavingsPanel

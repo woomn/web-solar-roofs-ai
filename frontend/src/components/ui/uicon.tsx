@@ -2,7 +2,7 @@ export type UIconName =
   | "angle-down" | "angle-right" | "arrow-left" | "arrow-right"
   | "bolt" | "chart-histogram" | "check" | "check-circle" | "clock"
   | "cloud-upload" | "cross-small" | "document" | "file-chart-line" | "file-upload"
-  | "home" | "marker" | "picture" | "print" | "search" | "solar-panel"
+  | "home" | "marker" | "picture" | "print" | "search" | "settings" | "solar-panel"
   | "spinner" | "table-list" | "time-past" | "trash" | "triangle-warning";
 
 export default function UIcon({ name, size = 16, className = "" }: {

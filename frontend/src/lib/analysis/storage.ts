@@ -2,12 +2,14 @@ import { useSyncExternalStore } from "react";
 import type { AnalysisRecord, DetectionResult, GeoTiffAnalysis } from "./types";
 import type { ElectricityCosts, MonthlyElectricityCosts } from "./electricity-savings";
 import type { PvgisResults } from "./pvgis";
+import { defaultSettings, pvgisMountKey, readSettings, type AnalysisSettings } from "./settings";
 
 const latestKey = "solar_latest_analysis";
 const pendingKey = "solar_pending_geotiff";
 const historyKey = "solar_analysis_history";
 const pvgisKey = "solar_pvgis_results";
 const electricityCostsKey = "solar_electricity_costs";
+const reviewKey = "solar_region_review";
 const storageChanged = "solar-storage-changed";
 
 function subscribeToStorage(listener: () => void) {
@@ -21,7 +23,7 @@ function subscribeToStorage(listener: () => void) {
 
 function storageSnapshot() {
   try {
-    return JSON.stringify([latestKey, pendingKey, historyKey, pvgisKey, "geotiff_analysis", "geotiff_detection"].map((key) => localStorage.getItem(key)));
+    return JSON.stringify([latestKey, pendingKey, historyKey, pvgisKey, reviewKey, "solar_settings", "geotiff_analysis", "geotiff_detection"].map((key) => localStorage.getItem(key)));
   } catch {
     return "";
   }
@@ -47,13 +49,30 @@ export function readHistory(): AnalysisRecord[] {
     : [];
 }
 
-export function readPvgis(resultImage: string): PvgisResults {
+export function readPvgis(resultImage: string, settings: AnalysisSettings = readSettings()): PvgisResults {
   const saved = readStored<Record<string, PvgisResults>>(pvgisKey)?.[resultImage];
   if (!saved) return { regions: {} };
-  // Fixed-angle results must not be combined with the recommended-angle estimate.
-  const regions = Object.fromEntries(Object.entries(saved.regions)
-    .filter(([, run]) => Number.isFinite(run.estimate.recommendedInclination)));
+  // Only combine results calculated with the current settings. Results saved before
+  // settings existed used the defaults with the recommended angle.
+  const mount = pvgisMountKey(settings);
+  const legacyMount = pvgisMountKey(defaultSettings);
+  const regions = Object.fromEntries(Object.entries(saved.regions).filter(([, run]) => (run.settings.mount
+    ?? (Number.isFinite(run.estimate.recommendedInclination) ? legacyMount : null)) === mount));
   return { ...saved, regions };
+}
+
+/** Region ids the user marked as not being solar panels, per result image. */
+export function readExcluded(resultImage: string): number[] {
+  const ids = readStored<Record<string, number[]>>(reviewKey)?.[resultImage];
+  return Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id)) : [];
+}
+
+export function writeExcluded(resultImage: string, ids: number[]) {
+  const stored = readStored<Record<string, number[]>>(reviewKey) ?? {};
+  const others = Object.entries(stored).filter(([image]) => image !== resultImage);
+  const next = ids.length ? [...others.slice(-40), [resultImage, [...new Set(ids)].sort((a, b) => a - b)]] : others;
+  localStorage.setItem(reviewKey, JSON.stringify(Object.fromEntries(next)));
+  window.dispatchEvent(new Event(storageChanged));
 }
 
 export function writePvgis(resultImage: string, update: (current: PvgisResults) => PvgisResults) {
