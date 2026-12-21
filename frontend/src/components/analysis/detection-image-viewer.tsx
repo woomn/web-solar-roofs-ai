@@ -8,12 +8,21 @@ import { formatNumber } from "@/lib/analysis/formatters";
 import { writeSettings } from "@/lib/analysis/settings";
 import { writeExcluded } from "@/lib/analysis/storage";
 import type { DetectedLocation, DetectionResult, GeoTiffAnalysis } from "@/lib/analysis/types";
-import { googleMapsUrl, regionStatusLabel, type AnalysisView } from "@/lib/analysis/view";
+import { googleMapsUrl, regionStatusLabel, type AnalysisView, type RegionStatus } from "@/lib/analysis/view";
 
 type RegionShapes = Record<string, [number, number][]>;
 type LabelBounds = NonNullable<DetectedLocation["label_bbox_pixel"]>;
 
 const maxZoom = 32;
+
+/** Outline colour for each region status, so the image shows at a glance what counts. */
+const statusStyle: Record<RegionStatus, { stroke: string; label: string; swatch: string }> = {
+  included: { stroke: "#16a34a", label: "นับรวม", swatch: "border-green-700 bg-green-400/60" },
+  "osm-rejected": { stroke: "#dc2626", label: "ไม่อยู่บนอาคาร", swatch: "border-red-700 bg-red-400/60" },
+  "osm-review": { stroke: "#f59e0b", label: "ยังตรวจกับแผนที่ไม่ได้", swatch: "border-amber-600 bg-amber-300/70" },
+  excluded: { stroke: "#94a3b8", label: "ตัดออกเอง / คะแนนต่ำ", swatch: "border-slate-500 bg-slate-300/70" },
+  "low-score": { stroke: "#94a3b8", label: "ตัดออกเอง / คะแนนต่ำ", swatch: "border-slate-500 bg-slate-300/70" },
+};
 const maxRegionZoom = 26;
 
 function boundedZoom(value: number) {
@@ -203,6 +212,10 @@ export default function DetectionImageViewer({
     imageSection.current?.scrollIntoView({ block: "start", inline: "nearest" });
   }
 
+  const shownStatuses = new Set(locations.map(({ region_id }) => statusStyle[view.status(region_id)].label));
+  const legend = [...new Map(Object.values(statusStyle).map((style) => [style.label, style])).values()]
+    .filter(({ label }) => shownStatuses.has(label));
+
   function handleImageError() {
     setImageError(true);
     if (!showOriginal) onResultImageStatus?.("error");
@@ -224,7 +237,9 @@ export default function DetectionImageViewer({
         </div>
         {!showOriginal && locations.length > 0 && !imageError && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
-            <span className="inline-flex items-center gap-2"><span className="h-3 w-4 rounded-sm border border-teal-700 bg-teal-200/70" aria-hidden="true" />ขอบเขตที่ตรวจพบ</span>
+            {legend.map(({ label, swatch }) => (
+              <span key={label} className="inline-flex items-center gap-2"><span className={`h-3 w-4 rounded-sm border-2 ${swatch}`} aria-hidden="true" />{label}</span>
+            ))}
             {location && <span role="status" className="font-medium text-[var(--navy)]">เลือกบริเวณ #{location.region_id}</span>}
             {location && selection?.fromOutsideImage && (
               <button type="button" onClick={() => regionTrigger.current?.focus()} className="rounded font-medium text-[var(--accent)] underline underline-offset-4 focus-visible:outline-2">
@@ -241,6 +256,19 @@ export default function DetectionImageViewer({
             <div id={viewerId} ref={viewport} tabIndex={0} role="region" aria-label="ภาพวิเคราะห์ เลื่อนเพื่อดูรายละเอียด" className="relative max-h-[calc(var(--viewer-height)+2px)] scroll-mt-4 overflow-auto rounded-xl border border-[var(--line)] bg-[var(--canvas)] [touch-action:pan-x_pan-y] [--viewer-height:clamp(15rem,58vh,39rem)]">
               <div ref={visual} className="relative mx-auto" style={{ width: `min(${zoom * 100}%, var(--viewer-height) * ${zoom * width / height})` }}>
                 <Image unoptimized loading="eager" src={showOriginal ? outputUrl(result.input_preview) : overlayUrl} width={width} height={height} alt={showOriginal ? "ภาพ GeoTIFF ก่อนตรวจจับ" : "ภาพแสดงขอบเขตที่โมเดลตรวจพบ"} onLoad={() => { if (!showOriginal) onResultImageStatus?.("ready"); }} onError={handleImageError} className="h-auto w-full" />
+                {!showOriginal && locations.length > 0 && (
+                  <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+                    {locations.map((item) => {
+                      const points = shapes[item.region_id];
+                      const box = item.bbox_pixel;
+                      const d = points && points.length >= 3 ? `M ${points.map(([x, y]) => `${x},${y}`).join(" L ")} Z`
+                        : box ? `M ${box[0]},${box[1]} H ${box[2]} V ${box[3]} H ${box[0]} Z` : null;
+                      if (!d) return null;
+                      const { stroke } = statusStyle[view.status(item.region_id)];
+                      return <path key={item.region_id} d={d} fill={stroke} fillOpacity="0.22" stroke={stroke} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
+                    })}
+                  </svg>
+                )}
                 {!showOriginal && location && (
                   <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
                     {outline ? (
@@ -279,7 +307,7 @@ export default function DetectionImageViewer({
             <aside aria-label="รายการบริเวณที่ตรวจพบ" className="min-w-0 overflow-hidden rounded-xl border border-[var(--line)]">
               <div className="space-y-2 border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-3">
                 <h3 className="text-sm font-semibold text-slate-900">นับรวม {formatNumber(view.included.length, 0)} จาก {formatNumber(locations.length, 0)} บริเวณ</h3>
-                <p className="text-xs leading-5 text-slate-600">กดชื่อเพื่อดูบนภาพ · นับรวมเฉพาะบริเวณที่ผ่านการคัดกรองด้วยอาคาร OSM · เอาเครื่องหมายถูกออกถ้าไม่ใช่แผงโซลาร์</p>
+                <p className="text-xs leading-5 text-slate-600">กดชื่อเพื่อดูบนภาพ · นับรวมเฉพาะบริเวณที่อยู่บนอาคารตามแผนที่ OSM · เอาเครื่องหมายถูกออกถ้าไม่ใช่แผงโซลาร์</p>
                 <label className="block text-xs font-medium text-slate-700">
                   ไม่นับบริเวณที่คะแนนต่ำกว่า <span className="tabular-nums font-semibold">{view.settings.minConfidence}%</span>
                   <input type="range" min={0} max={95} step={5} value={view.settings.minConfidence}
@@ -345,7 +373,7 @@ export default function DetectionImageViewer({
 function osmText({ osm_status, building_overlap_ratio }: DetectedLocation) {
   const overlap = building_overlap_ratio === null || building_overlap_ratio === undefined
     ? "" : ` ${formatNumber(building_overlap_ratio * 100, 0)}%`;
-  if (osm_status === "accepted") return `ทับอาคาร${overlap}`;
-  if (osm_status === "rejected") return `ไม่ผ่าน OSM${overlap}`;
-  return "รอตรวจทาน";
+  if (osm_status === "accepted") return `อยู่บนอาคาร${overlap}`;
+  if (osm_status === "rejected") return `ไม่อยู่บนอาคาร${overlap}`;
+  return "ยังตรวจกับแผนที่ไม่ได้";
 }

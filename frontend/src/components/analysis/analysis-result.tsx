@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import UIcon from "@/components/ui/uicon";
 import DetectionImageViewer from "@/components/analysis/detection-image-viewer";
-import OsmFilterSummary from "@/components/analysis/osm-filter-summary";
+import OsmFilterSummary, { OsmPendingNotice } from "@/components/analysis/osm-filter-summary";
 import ReportLocationTable from "@/components/report/report-location-table";
 import ExportButtons from "@/components/ui/export-buttons";
 import ScoreHelp from "@/components/ui/score-help";
@@ -45,11 +45,11 @@ export default function AnalysisResult() {
           <div className="min-w-0">
             <p className="break-all text-sm font-semibold text-[var(--accent)]">{metadata.filename}</p>
             <h2 className="mt-1 text-xl font-bold text-[var(--ink)] sm:text-2xl" aria-live="polite">
-              {count ? `พบ ${formatNumber(count, 0)} บริเวณที่ควรตรวจทาน` : "โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้"}
+              {count ? `โมเดลเจอ ${formatNumber(count, 0)} บริเวณที่อาจเป็นแผงโซลาร์` : "โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้"}
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
               {count
-                ? "ระบบนับรวมเฉพาะบริเวณที่ผ่านการคัดกรองด้วยขอบเขตอาคาร ตรวจดูแต่ละบริเวณบนภาพ แล้วเอาเครื่องหมายถูกออกจากบริเวณที่ไม่ใช่แผง"
+                ? "ระบบนับรวมเฉพาะบริเวณที่อยู่บนหลังคาอาคาร ดูแต่ละบริเวณบนภาพด้านล่าง ถ้าอันไหนไม่ใช่แผง ให้เอาเครื่องหมายถูกออก"
                 : "ลองตรวจว่าภาพครอบคลุมตำแหน่งที่ต้องการและเห็นรายละเอียดของแผงชัดเจน"}
             </p>
           </div>
@@ -66,8 +66,9 @@ export default function AnalysisResult() {
               <div><dt className="text-xs text-[var(--muted)]">บริเวณที่นับรวม</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.count, 0)} <span className="text-sm font-medium">/ {formatNumber(count, 0)}</span></dd></div>
               <div><dt className="text-xs text-[var(--muted)]">คะแนนโมเดลเฉลี่ย</dt><dd className="text-lg font-bold tabular-nums">{totals.averageConfidence === null ? "—" : `${formatNumber(totals.averageConfidence, 0)}%`}</dd></div>
               <div><dt className="text-xs text-[var(--muted)]">พื้นที่ที่นับรวม</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.areaM2, 1)} <span className="text-sm font-medium">ตร.ม.</span></dd></div>
-              <div><dt className="text-xs text-[var(--muted)]">กำลังติดตั้งโดยประมาณ</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.capacityKwp, 1)} <span className="text-sm font-medium">kWp</span></dd></div>
+              <div><dt className="text-xs text-[var(--muted)]">ขนาดระบบโซลาร์โดยประมาณ</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.capacityKwp, 1)} <span className="text-sm font-medium">kWp</span></dd></div>
             </dl>
+            <OsmPendingNotice result={result} recordId={record.id} />
             {notCountedSummary(view) && <p className="mt-2 text-xs text-[var(--muted)]">ไม่นับ: {notCountedSummary(view)}</p>}
             <ScoreHelp className="mt-2" />
           </div>

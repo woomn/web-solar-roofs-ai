@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { AnalysisComputed, AnalysisRecord, DetectionResult, GeoTiffAnalysis } from "./types";
-import type { ElectricityCosts, MonthlyElectricityCosts } from "./electricity-savings";
+import type { MonthlyElectricityCosts } from "./electricity-savings";
 import type { PvgisResults } from "./pvgis";
 import { defaultSettings, pvgisMountKey, readSettings, type AnalysisSettings } from "./settings";
 
@@ -140,8 +140,9 @@ export function readElectricityCosts(resultImage: string): MonthlyElectricityCos
   return computedFor(resultImage).electricity_costs ?? {};
 }
 
-export function saveElectricityCosts(resultImage: string, month: number, costs: ElectricityCosts) {
-  updateComputed(resultImage, { electricity_costs: { ...readElectricityCosts(resultImage), [month]: costs } });
+/** Replaces every month's electricity figures at once. */
+export function writeElectricityCosts(resultImage: string, costs: MonthlyElectricityCosts) {
+  updateComputed(resultImage, { electricity_costs: costs });
 }
 
 /** Runs the OSM building filter again for a stored analysis and replaces it in the history. */
