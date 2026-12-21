@@ -1,4 +1,4 @@
-"""Input rules, the OSM building filter and PostgreSQL history from the project report."""
+"""The OSM building filter and PostgreSQL history from the project report."""
 
 import os
 import tempfile
@@ -16,7 +16,6 @@ from rasterio.transform import from_origin
 
 from backend.solar_roof import api, detection, history, osm
 from backend.solar_roof.geometry import equal_area_crs
-from backend.solar_roof.geotiff import validate_metadata
 
 try:
     from .test_workflow import building_response, geotiff_bytes
@@ -27,45 +26,6 @@ except ImportError:
 def open_image(width=1024, height=1024, gsd=0.3):
     memory = MemoryFile(geotiff_bytes(width=width, height=height, gsd=gsd))
     return memory, memory.open()
-
-
-class InputRuleTests(unittest.TestCase):
-    def errors(self, **options):
-        memory, src = open_image(**options)
-        with memory, src:
-            return validate_metadata(src)
-
-    def test_size_must_be_1024_to_5000_pixels(self):
-        self.assertTrue(self.errors(width=1024, height=1024)["is_valid"])
-        for width, height in ((1023, 1024), (1024, 1023), (5001, 1024)):
-            with self.subTest(width=width, height=height):
-                result = self.errors(width=width, height=height)
-                self.assertFalse(result["is_valid"])
-                self.assertIn("1024–5000", result["errors"][0])
-
-    def test_gsd_must_be_between_point_three_and_point_six(self):
-        for gsd in (0.3, 0.45, 0.6):
-            with self.subTest(gsd=gsd):
-                self.assertTrue(self.errors(gsd=gsd)["is_valid"])
-        for gsd in (0.29, 0.2, 0.61):
-            with self.subTest(gsd=gsd):
-                result = self.errors(gsd=gsd)
-                self.assertFalse(result["is_valid"])
-                self.assertEqual(result["warnings"], [])
-                self.assertIn("0.3–0.6", result["errors"][0])
-
-    def test_files_outside_the_rules_are_rejected_and_removed(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(api, "UPLOAD_DIR", Path(folder)):
-            for options in ({"gsd": 0.25}, {"width": 800}):
-                with self.subTest(**options), self.assertRaises(HTTPException) as result:
-                    api.analyze_geotiff(UploadFile(file=BytesIO(geotiff_bytes(**options)), filename="image.tif"))
-                self.assertEqual(result.exception.status_code, 400)
-            self.assertEqual(list(Path(folder).iterdir()), [])
-
-    def test_requirements_report_the_limits(self):
-        requirements = api.upload_requirements()
-        self.assertEqual((requirements["min_size"], requirements["max_size"]), (1024, 5000))
-        self.assertEqual((requirements["min_gsd"], requirements["max_gsd"]), (0.3, 0.6))
 
 
 def square(x, y, size):

@@ -15,10 +15,10 @@ from .config import (
     MAX_GSD,
     MAX_SIZE,
     MIN_BANDS,
-    MIN_GSD,
     MIN_SIZE,
     MODEL_PATH,
     OUTPUT_DIR,
+    RECOMMENDED_MIN_GSD,
     SAMPLE_PATH,
     TILE_SIZE,
     UPLOAD_DIR,
@@ -45,7 +45,7 @@ def root():
         "max_size": MAX_SIZE,
         "tile_size": TILE_SIZE,
         "yolo_conf_threshold": YOLO_CONF_THRESHOLD,
-        "min_gsd": MIN_GSD,
+        "recommended_min_gsd": RECOMMENDED_MIN_GSD,
         "max_gsd": MAX_GSD,
         "history_configured": history.is_configured(),
     }
@@ -58,7 +58,7 @@ def upload_requirements():
         "max_size": MAX_SIZE,
         "min_bands": MIN_BANDS,
         "sample_available": is_geotiff(SAMPLE_PATH.name) and SAMPLE_PATH.is_file(),
-        "min_gsd": MIN_GSD,
+        "recommended_min_gsd": RECOMMENDED_MIN_GSD,
         "max_gsd": MAX_GSD,
     }
 
@@ -114,7 +114,10 @@ def describe_geotiff(file_path, filename, saved_filename):
                 "size_requirement": (
                     f"{MIN_SIZE}×{MIN_SIZE} ถึง {MAX_SIZE}×{MAX_SIZE} px"
                 ),
-                "gsd_requirement": f"{MIN_GSD}–{MAX_GSD} m/pixel",
+                "gsd_requirement": f"ไม่เกิน {MAX_GSD} m/pixel",
+                "recommended_gsd": (
+                    f"ประมาณ {RECOMMENDED_MIN_GSD}–{MAX_GSD} m/pixel"
+                ),
                 "bounds": {
                     "left": bounds.left,
                     "bottom": bounds.bottom,

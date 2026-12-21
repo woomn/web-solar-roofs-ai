@@ -101,6 +101,6 @@ export type UploadRequirements = {
   max_size: number;
   min_bands: number;
   sample_available?: boolean;
-  min_gsd: number;
+  recommended_min_gsd: number;
   max_gsd: number;
 };

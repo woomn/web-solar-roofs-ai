@@ -73,7 +73,7 @@ class AnalysisWorkflowTests(unittest.TestCase):
 
     def test_invalid_upload_is_rejected_and_removed(self):
         with self.assertRaises(HTTPException) as result:
-            self.upload(width=1023)
+            self.upload(width=255)
         self.assertEqual(result.exception.status_code, 400)
         self.assertEqual(list(self.upload_dir.iterdir()), [])
 
@@ -87,16 +87,11 @@ class AnalysisWorkflowTests(unittest.TestCase):
 
             sample.write_bytes(geotiff_bytes(gsd=0.2))
             self.assertTrue(api.upload_requirements()["sample_available"])
-            with self.assertRaises(HTTPException) as result:
-                api.analyze_sample_geotiff()
-            self.assertEqual(result.exception.status_code, 400)
-
-            sample.write_bytes(geotiff_bytes(gsd=0.3))
             metadata = api.analyze_sample_geotiff()
 
         self.assertEqual(metadata["filename"], "sample.tif")
         self.assertTrue(metadata["validation"]["is_valid"])
-        self.assertEqual(metadata["validation"]["warnings"], [])
+        self.assertTrue(metadata["validation"]["warnings"])
 
     def test_upload_to_detection_preserves_image_and_region_contract(self):
         metadata = self.upload(width=1100)

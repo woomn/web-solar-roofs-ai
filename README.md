@@ -33,7 +33,7 @@ cp path/to/your-image.tif backend/sample.tif
 
 Estimation assumptions (m² per kWp, panel direction and tilt, system loss, installation cost, electricity rate, self-use share, CO₂ factor and the minimum model score counted) are edited on the **Settings** page and stored in the browser.
 
-The API accepts one `.tif` or `.tiff` at a time with a projected CRS, at least three bands, image dimensions of 1,024–5,000 pixels on each axis, and a GSD of 0.3–0.6 m/pixel on both axes. Files outside these limits are rejected.
+The API accepts one `.tif` or `.tiff` at a time with a projected CRS, at least three bands, image dimensions of 256–5,000 pixels on each axis, and a GSD above 0 and up to 0.6 m/pixel. GSD below 0.3 m/pixel is accepted with a warning.
 
 Analysis history needs PostgreSQL. Create an empty database (for example `createdb solar_roof`) and set `SOLAR_DATABASE_URL`; the API creates its tables on first use. Without it, detection still runs, but results are not kept in the history.
 

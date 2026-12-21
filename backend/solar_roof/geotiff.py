@@ -8,7 +8,7 @@ import rasterio
 from PIL import Image
 from rasterio.windows import Window
 
-from .config import MAX_GSD, MAX_SIZE, MIN_BANDS, MIN_GSD, MIN_SIZE, TILE_OVERLAP, TILE_SIZE
+from .config import MAX_GSD, MAX_SIZE, MIN_BANDS, MIN_SIZE, RECOMMENDED_MIN_GSD, TILE_OVERLAP, TILE_SIZE
 
 
 def is_geotiff(filename: str | None) -> bool:
@@ -41,10 +41,15 @@ def validate_metadata(src):
         gsd_x, gsd_y = metric_resolution(src)
         if not all(math.isfinite(value) and value > 0 for value in (gsd_x, gsd_y)):
             errors.append("ค่า GSD ในไฟล์ไม่ถูกต้อง")
-        elif not all(MIN_GSD - 1e-8 <= value <= MAX_GSD + 1e-8 for value in (gsd_x, gsd_y)):
+        elif max(gsd_x, gsd_y) > MAX_GSD + 1e-8:
             errors.append(
-                f"GSD ทั้งสองแกนต้องอยู่ระหว่าง {MIN_GSD}–{MAX_GSD} เมตร/พิกเซล "
+                f"GSD ทั้งสองแกนต้องไม่เกิน {MAX_GSD} เมตร/พิกเซล "
                 f"(ไฟล์นี้ {gsd_x:.4f} × {gsd_y:.4f})"
+            )
+        elif min(gsd_x, gsd_y) < RECOMMENDED_MIN_GSD - 1e-8:
+            warnings.append(
+                f"GSD ต่ำกว่า {RECOMMENDED_MIN_GSD} เมตร/พิกเซล "
+                "ภาพมีความละเอียดสูงกว่าช่วงที่แนะนำ ควรตรวจผลจากภาพประกอบ"
             )
 
     return {"is_valid": not errors, "errors": errors, "warnings": warnings}
