@@ -8,11 +8,8 @@ export async function runAnalysis(metadata: GeoTiffAnalysis, signal?: AbortSigna
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ saved_filename: metadata.saved_filename }),
   });
-  try {
-    return saveCompleted(metadata, result);
-  } catch {
-    throw new Error("เบราว์เซอร์บันทึกผลไม่ได้ กรุณาเพิ่มพื้นที่จัดเก็บแล้วลองใหม่");
-  }
+  saveCompleted(metadata, result);
+  return result;
 }
 
 export function outputUrl(url: string): string {

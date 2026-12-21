@@ -9,21 +9,22 @@ import uuid
 import rasterio
 from rasterio.warp import transform_geom
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .config import (
     MAX_GSD,
     MAX_SIZE,
     MIN_BANDS,
+    MIN_GSD,
     MIN_SIZE,
     MODEL_PATH,
     OUTPUT_DIR,
-    RECOMMENDED_MIN_GSD,
     SAMPLE_PATH,
     TILE_SIZE,
     UPLOAD_DIR,
     YOLO_CONF_THRESHOLD,
 )
+from . import history
 from .detection import detect_geotiff as run_detection
 from .geometry import equal_area_crs, image_ground_area
 from .geotiff import is_geotiff, metric_resolution, validate_metadata
@@ -44,8 +45,9 @@ def root():
         "max_size": MAX_SIZE,
         "tile_size": TILE_SIZE,
         "yolo_conf_threshold": YOLO_CONF_THRESHOLD,
-        "recommended_min_gsd": RECOMMENDED_MIN_GSD,
+        "min_gsd": MIN_GSD,
         "max_gsd": MAX_GSD,
+        "history_configured": history.is_configured(),
     }
 
 
@@ -56,9 +58,74 @@ def upload_requirements():
         "max_size": MAX_SIZE,
         "min_bands": MIN_BANDS,
         "sample_available": is_geotiff(SAMPLE_PATH.name) and SAMPLE_PATH.is_file(),
-        "recommended_min_gsd": RECOMMENDED_MIN_GSD,
+        "min_gsd": MIN_GSD,
         "max_gsd": MAX_GSD,
     }
+
+
+def describe_geotiff(file_path, filename, saved_filename):
+    """Validate a saved GeoTIFF and describe its metadata, raising HTTP 400 if it breaks the input rules."""
+    with rasterio.open(file_path) as src:
+        crs = src.crs
+        bounds = src.bounds
+        validation = validate_metadata(src)
+
+        if not validation["is_valid"]:
+            raise HTTPException(
+                status_code=400,
+                detail=validation["errors"],
+            )
+
+        crs_epsg = crs.to_epsg() if crs else None
+        crs_string = str(crs) if crs else None
+        is_projected = bool(crs.is_projected) if crs else False
+
+        try:
+            crs_unit = crs.linear_units if crs and crs.is_projected else None
+        except Exception:
+            crs_unit = None
+
+        gsd_x, gsd_y = metric_resolution(src)
+        area_crs = equal_area_crs(src)
+        image_area_m2 = image_ground_area(src, area_crs)
+        if image_area_m2 <= 0:
+            raise HTTPException(status_code=400, detail="ไม่สามารถคำนวณขนาดพื้นที่จากพิกัดภาพนี้ได้")
+
+        response = {
+            "success": True,
+            "filename": filename,
+            "saved_filename": saved_filename,
+            "file_size_mb": round(file_path.stat().st_size / 1024 / 1024, 2),
+            "metadata": {
+                "driver": src.driver,
+                "width": src.width,
+                "height": src.height,
+                "bands": src.count,
+                "dtype": src.dtypes[0],
+                "crs": crs_string,
+                "crs_epsg": crs_epsg,
+                "crs_is_projected": is_projected,
+                "crs_unit": crs_unit,
+                "gsd_x": abs(gsd_x),
+                "gsd_y": abs(gsd_y),
+                "pixel_area_m2": image_area_m2 / (src.width * src.height),
+                "image_area_m2": image_area_m2,
+                "tile_size": TILE_SIZE,
+                "size_requirement": (
+                    f"{MIN_SIZE}×{MIN_SIZE} ถึง {MAX_SIZE}×{MAX_SIZE} px"
+                ),
+                "gsd_requirement": f"{MIN_GSD}–{MAX_GSD} m/pixel",
+                "bounds": {
+                    "left": bounds.left,
+                    "bottom": bounds.bottom,
+                    "right": bounds.right,
+                    "top": bounds.top,
+                },
+            },
+            "validation": validation,
+        }
+
+    return response
 
 
 @router.post("/analyze-geotiff")
@@ -79,69 +146,7 @@ def analyze_geotiff(file: UploadFile = File(...)):
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
 
-        with rasterio.open(file_path) as src:
-            crs = src.crs
-            bounds = src.bounds
-            validation = validate_metadata(src)
-
-            if not validation["is_valid"]:
-                raise HTTPException(
-                    status_code=400,
-                    detail=validation["errors"],
-                )
-
-            crs_epsg = crs.to_epsg() if crs else None
-            crs_string = str(crs) if crs else None
-            is_projected = bool(crs.is_projected) if crs else False
-
-            try:
-                crs_unit = crs.linear_units if crs and crs.is_projected else None
-            except Exception:
-                crs_unit = None
-
-            gsd_x, gsd_y = metric_resolution(src)
-            area_crs = equal_area_crs(src)
-            image_area_m2 = image_ground_area(src, area_crs)
-            if image_area_m2 <= 0:
-                raise HTTPException(status_code=400, detail="ไม่สามารถคำนวณขนาดพื้นที่จากพิกัดภาพนี้ได้")
-
-            response = {
-                "success": True,
-                "filename": file.filename,
-                "saved_filename": safe_filename,
-                "file_size_mb": round(file_path.stat().st_size / 1024 / 1024, 2),
-                "metadata": {
-                    "driver": src.driver,
-                    "width": src.width,
-                    "height": src.height,
-                    "bands": src.count,
-                    "dtype": src.dtypes[0],
-                    "crs": crs_string,
-                    "crs_epsg": crs_epsg,
-                    "crs_is_projected": is_projected,
-                    "crs_unit": crs_unit,
-                    "gsd_x": abs(gsd_x),
-                    "gsd_y": abs(gsd_y),
-                    "pixel_area_m2": image_area_m2 / (src.width * src.height),
-                    "image_area_m2": image_area_m2,
-                    "tile_size": TILE_SIZE,
-                    "size_requirement": (
-                        f"{MIN_SIZE}×{MIN_SIZE} ถึง {MAX_SIZE}×{MAX_SIZE} px"
-                    ),
-                    "gsd_requirement": f"ไม่เกิน {MAX_GSD} m/pixel",
-                    "recommended_gsd": (
-                        f"ประมาณ {RECOMMENDED_MIN_GSD}–{MAX_GSD} m/pixel"
-                    ),
-                    "bounds": {
-                        "left": bounds.left,
-                        "bottom": bounds.bottom,
-                        "right": bounds.right,
-                        "top": bounds.top,
-                    },
-                },
-                "validation": validation,
-            }
-
+        response = describe_geotiff(file_path, file.filename, safe_filename)
         accepted = True
         return response
 
@@ -177,9 +182,80 @@ class DetectRequest(BaseModel):
     saved_filename: str
 
 
+def original_filename(saved_filename: str) -> str:
+    """Uploads are saved as ``<uuid>_<original name>``."""
+    prefix, _, name = saved_filename.partition("_")
+    try:
+        uuid.UUID(prefix)
+    except ValueError:
+        return saved_filename
+    return name or saved_filename
+
+
 @router.post("/detect-geotiff")
 def detect_geotiff(request: DetectRequest):
-    return run_detection(request.saved_filename)
+    result = run_detection(request.saved_filename)
+    result["analysis_id"] = None
+    result["history_saved"] = False
+    if not history.is_configured():
+        result["history_error"] = "ยังไม่ได้ตั้งค่าฐานข้อมูล PostgreSQL ผลนี้จึงไม่ถูกบันทึกในประวัติ"
+        return result
+    try:
+        metadata = describe_geotiff(UPLOAD_DIR / result["filename"], original_filename(result["filename"]), result["filename"])
+        result["analysis_id"] = history.save_analysis(metadata, result)
+        result["history_saved"] = True
+    except Exception:
+        logger.exception("Could not save the analysis to PostgreSQL")
+        result["history_error"] = "บันทึกผลลงฐานข้อมูลไม่สำเร็จ ผลนี้จึงไม่อยู่ในประวัติ"
+    return result
+
+
+def _history(action, *args):
+    try:
+        return action(*args)
+    except history.HistoryUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+
+
+@router.get("/analyses")
+def list_analyses(limit: int = Query(default=50, ge=1, le=200)):
+    return {"analyses": _history(history.list_analyses, limit)}
+
+
+@router.get("/analyses/{analysis_id}")
+def get_analysis(analysis_id: uuid.UUID):
+    record = _history(history.get_analysis, str(analysis_id))
+    if record is None:
+        raise HTTPException(status_code=404, detail="ไม่พบผลการวิเคราะห์นี้")
+    return record
+
+
+class ComputedUpdate(BaseModel):
+    pvgis: dict | None = None
+    excluded_region_ids: list[int] | None = None
+    electricity_costs: dict | None = None
+    totals: dict | None = Field(default=None, description="Totals the web app shows, after the user's review")
+
+
+@router.patch("/analyses/{analysis_id}/computed")
+def update_computed(analysis_id: uuid.UUID, update: ComputedUpdate):
+    values = update.model_dump(exclude_unset=True)
+    computed = _history(history.update_computed, str(analysis_id), values)
+    if computed is None:
+        raise HTTPException(status_code=404, detail="ไม่พบผลการวิเคราะห์นี้")
+    return {"computed": computed}
+
+
+@router.delete("/analyses/{analysis_id}")
+def delete_analysis(analysis_id: uuid.UUID):
+    if not _history(history.delete_analysis, str(analysis_id)):
+        raise HTTPException(status_code=404, detail="ไม่พบผลการวิเคราะห์นี้")
+    return {"deleted": 1}
+
+
+@router.delete("/analyses")
+def delete_all_analyses():
+    return {"deleted": _history(history.delete_all)}
 
 
 @router.get("/region-labels/{output_id}")

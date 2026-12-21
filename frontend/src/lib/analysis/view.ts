@@ -3,7 +3,17 @@ import { readSettings, type AnalysisSettings } from "./settings";
 import { readExcluded, readPvgis } from "./storage";
 import type { DetectedLocation, DetectionResult } from "./types";
 
-export type RegionStatus = "included" | "excluded" | "low-score";
+/** Why a region does or does not count. OSM filter results come first, so a region that has not
+ * passed the building filter is never counted, whatever its score. */
+export type RegionStatus = "included" | "excluded" | "low-score" | "osm-rejected" | "osm-review";
+
+export const regionStatusLabel: Record<RegionStatus, string> = {
+  included: "นับรวม",
+  excluded: "ตัดออก (ผู้ใช้)",
+  "low-score": "ตัดออก (คะแนนต่ำ)",
+  "osm-rejected": "ไม่ผ่านการคัดกรอง OSM",
+  "osm-review": "รอตรวจทาน (OSM ตัดสินไม่ได้)",
+};
 
 export type AnalysisView = {
   resultImage: string;
@@ -28,8 +38,10 @@ export function analysisView(result: DetectionResult, settings: AnalysisSettings
   const excludedIds = readExcluded(result.result_image);
   const excluded = new Set(excludedIds);
   const status = (regionId: number): RegionStatus => {
-    if (excluded.has(regionId)) return "excluded";
     const location = allLocations.find(({ region_id }) => region_id === regionId);
+    if (location?.osm_status === "rejected") return "osm-rejected";
+    if (location?.osm_status !== "accepted") return "osm-review";
+    if (excluded.has(regionId)) return "excluded";
     return location && location.confidence < settings.minConfidence ? "low-score" : "included";
   };
   const included = allLocations.filter(({ region_id }) => status(region_id) === "included");

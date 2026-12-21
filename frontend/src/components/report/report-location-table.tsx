@@ -9,9 +9,8 @@ import { pvgisMonths } from "@/lib/analysis/pvgis";
 import { regionCapacity } from "@/lib/analysis/pvgis-run";
 import { aspectLabel } from "@/lib/analysis/settings";
 import type { DetectedLocation } from "@/lib/analysis/types";
-import { googleMapsUrl, type AnalysisView } from "@/lib/analysis/view";
+import { googleMapsUrl, regionStatusLabel, type AnalysisView } from "@/lib/analysis/view";
 
-const statusText = { included: "นับรวม", excluded: "ตัดออก", "low-score": "คะแนนต่ำ" } as const;
 
 export default function ReportLocationTable({ locations, selectedId, viewerId, selectRegion, view }: RegionControls & { view: AnalysisView }) {
   if (!locations.length) return null;
@@ -63,7 +62,7 @@ export default function ReportLocationTable({ locations, selectedId, viewerId, s
                     </button>
                   </td>
 
-                  <td className="px-5 py-4 text-slate-700">{statusText[view.status(location.region_id)]}</td>
+                  <td className="px-5 py-4 text-slate-700">{regionStatusLabel[view.status(location.region_id)]}</td>
 
                   <td className="px-5 py-4">
                     <ConfidenceBadge value={location.confidence} />

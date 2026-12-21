@@ -26,11 +26,11 @@ function ReportSelection() {
         <UIcon name="triangle-warning" size={56} className="mx-auto text-amber-500" />
 
         <h2 className="mt-5 text-2xl font-bold text-slate-900">
-          ไม่พบรายงานในเบราว์เซอร์นี้
+          ไม่พบรายงานนี้
         </h2>
 
         <p className="mx-auto mt-3 max-w-2xl text-slate-500">
-          หากเปิดจากลิงก์ประวัติ รายการอาจอยู่ในเบราว์เซอร์อื่นหรือถูกลบแล้ว
+          รายการอาจถูกลบจากประวัติแล้ว หรือระบบยังเชื่อมต่อฐานข้อมูลไม่ได้
         </p>
 
         <div className="mt-6 flex flex-wrap justify-center gap-2">

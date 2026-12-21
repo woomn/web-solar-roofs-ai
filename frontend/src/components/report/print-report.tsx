@@ -327,7 +327,15 @@ export default function PrintReport({
           <li>พื้นที่ติดตั้งโดยประมาณ {settings.areaPerKwp} ตารางเมตร ต่อ 1 kWp</li>
           {regional && <li>PVGIS ใช้{tiltText} แผงหัน{aspectLabel(settings.aspect)} และการสูญเสีย {settings.loss}%</li>}
           {money && <li>ความคุ้มค่าคิดจากราคาติดตั้ง {formatBaht(settings.installCostPerKwp)} บาท/kWp ค่าไฟ {formatNumber(settings.unitRate)} บาท/หน่วย ใช้ไฟเองร้อยละ {settings.selfUsePercent} และค่าการปล่อย CO₂ {settings.co2PerKwh} kgCO₂e/หน่วย ไม่รวมการขายไฟส่วนเกิน ค่าบำรุงรักษา และการเสื่อมของแผง (ผลตอบแทนสุทธิ {panelLifetimeYears} ปี ≈ {formatBaht(money.lifetimeNetBaht)} บาท)</li>}
-          {removedCount > 0 && <li>ไม่นับ {removedCount} บริเวณที่ผู้ใช้ตรวจทานแล้วว่าไม่ใช่แผง หรือคะแนนโมเดลต่ำกว่า {settings.minConfidence}%</li>}
+          {result.region_counts && <li>
+            จำนวนบริเวณก่อนคัดกรองด้วยขอบเขตอาคารจาก OpenStreetMap {result.region_counts.before_filter} บริเวณ
+            ผ่าน (accepted) {result.region_counts.accepted} ไม่ผ่าน (rejected) {result.region_counts.rejected}
+            และรอตรวจทาน (needs_review) {result.region_counts.needs_review} บริเวณ
+            โดยนับรวมเฉพาะบริเวณที่ Mask ทับอาคารตั้งแต่ร้อยละ {formatNumber((result.osm_filter?.overlap_threshold ?? 0.5) * 100, 0)}
+            {result.osm_filter && result.osm_filter.state !== "applied" && result.osm_filter.state !== "not_needed" && " (ข้อมูล OSM ไม่พร้อมใช้ ผลจึงยังไม่ผ่านการคัดกรอง)"}
+            {result.osm_filter && ` ข้อมูลอาคาร ${result.osm_filter.attribution}`}
+          </li>}
+          {removedCount > 0 && <li>ไม่นับ {removedCount} บริเวณที่ไม่ผ่านหรือรอการคัดกรองด้วยอาคาร OSM ผู้ใช้ตรวจทานแล้วว่าไม่ใช่แผง หรือคะแนนโมเดลต่ำกว่า {settings.minConfidence}%</li>}
           {regional && <li>ผลผลิตรวมจาก PVGIS คือผลรวมของบริเวณที่คำนวณสำเร็จโดยใช้พิกัดและกำลังติดตั้งของแต่ละบริเวณ
             {regional.period ? ` อ้างอิงข้อมูล ค.ศ. ${regional.period.from}–${regional.period.to}` : ""}
           </li>}

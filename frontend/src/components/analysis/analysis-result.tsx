@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import UIcon from "@/components/ui/uicon";
 import DetectionImageViewer from "@/components/analysis/detection-image-viewer";
+import OsmFilterSummary from "@/components/analysis/osm-filter-summary";
 import ReportLocationTable from "@/components/report/report-location-table";
 import ExportButtons from "@/components/ui/export-buttons";
 import ScoreHelp from "@/components/ui/score-help";
@@ -24,7 +25,7 @@ export default function AnalysisResult() {
           <UIcon name="chart-histogram" size={24} />
         </span>
         <h2 className="text-xl font-bold">{id ? "ไม่พบผลของรายการนี้" : "ยังไม่มีผลการวิเคราะห์"}</h2>
-        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{id ? "ตรวจรายการที่บันทึกไว้ในประวัติของเบราว์เซอร์นี้" : "เลือกไฟล์ของคุณหรือใช้ภาพตัวอย่างเพื่อเริ่มต้น"}</p>
+        <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{id ? "รายการอาจถูกลบจากประวัติแล้ว หรือระบบยังเชื่อมต่อฐานข้อมูลไม่ได้" : "เลือกไฟล์ของคุณหรือใช้ภาพตัวอย่างเพื่อเริ่มต้น"}</p>
         <Link href={id ? "/history" : "/upload"} className="action action--primary mt-4">{id ? "เปิดประวัติ" : "เลือกภาพเพื่อวิเคราะห์"} <UIcon name="arrow-right" /></Link>
       </div>
     );
@@ -48,7 +49,7 @@ export default function AnalysisResult() {
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
               {count
-                ? "ตรวจดูแต่ละบริเวณบนภาพ แล้วเอาเครื่องหมายถูกออกจากบริเวณที่ไม่ใช่แผง หนึ่งบริเวณอาจครอบคลุมหลายแผง"
+                ? "ระบบนับรวมเฉพาะบริเวณที่ผ่านการคัดกรองด้วยขอบเขตอาคาร ตรวจดูแต่ละบริเวณบนภาพ แล้วเอาเครื่องหมายถูกออกจากบริเวณที่ไม่ใช่แผง"
                 : "ลองตรวจว่าภาพครอบคลุมตำแหน่งที่ต้องการและเห็นรายละเอียดของแผงชัดเจน"}
             </p>
           </div>
@@ -71,6 +72,8 @@ export default function AnalysisResult() {
           </div>
         )}
       </section>
+
+      <OsmFilterSummary result={result} />
 
       <DetectionImageViewer key={result.result_image} metadata={metadata} result={result} view={view} LocationTable={ReportLocationTable} showEnergy={count > 0} />
 

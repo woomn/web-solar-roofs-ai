@@ -15,7 +15,7 @@ export default function MetadataResult() {
   const data = ready ? pending ?? readLatest()?.metadata ?? null : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [historyWarning, setHistoryWarning] = useState(false);
+  const [historyWarning, setHistoryWarning] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const controller = useRef<AbortController | null>(null);
 
@@ -33,9 +33,9 @@ export default function MetadataResult() {
     setError("");
     controller.current = new AbortController();
     try {
-      const historySaved = await runAnalysis(pending, controller.current.signal);
-      if (historySaved) router.push("/analysis");
-      else setHistoryWarning(true);
+      const result = await runAnalysis(pending, controller.current.signal);
+      if (result.history_saved) router.push("/analysis");
+      else setHistoryWarning(result.history_error ?? "บันทึกผลลงฐานข้อมูลไม่สำเร็จ");
     } catch (failure) {
       if (failure instanceof Error && failure.name === "AbortError") setError("ยกเลิกการตรวจจับแล้ว กดเริ่มตรวจจับเพื่อลองใหม่");
       else setError(failure instanceof Error ? failure.message : "ตรวจจับไม่สำเร็จ กรุณาลองใหม่");
@@ -107,7 +107,7 @@ export default function MetadataResult() {
           </div>
         )}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-        {historyWarning && <p role="alert" className="text-sm text-amber-900">ผลล่าสุดพร้อมเปิดดูแล้ว แต่เบราว์เซอร์บันทึกประวัติไม่ได้</p>}
+        {historyWarning && <p role="alert" className="text-sm text-amber-900">ผลล่าสุดพร้อมเปิดดูแล้ว แต่ยังไม่ถูกบันทึกในประวัติ: {historyWarning} <Link href="/analysis" className="font-semibold underline underline-offset-2">ดูผลตรวจจับ</Link></p>}
       </section>
       <details open className="surface p-4 sm:p-6">
         <summary className="cursor-pointer font-semibold">รายละเอียด GeoTIFF</summary>

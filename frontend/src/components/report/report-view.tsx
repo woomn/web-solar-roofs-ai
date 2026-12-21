@@ -6,6 +6,7 @@ import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
 import InvestmentSummary from "@/components/analysis/investment-summary";
+import OsmFilterSummary from "@/components/analysis/osm-filter-summary";
 import PvgisSeasonalChart from "@/components/analysis/pvgis-seasonal-chart";
 import ElectricitySavingsPanel from "@/components/report/electricity-savings-panel";
 import PrintReport from "@/components/report/print-report";
@@ -87,10 +88,12 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
           </dl>
           {detectedRegionCount > 0 && <ScoreHelp className="mt-3" />}
           {view.allLocations.length > detectedRegionCount && (
-            <p className="mt-2 text-sm text-slate-600">ตัดออก {view.allLocations.length - detectedRegionCount} บริเวณตามการตรวจทาน <Link href={reviewHref} className="font-semibold text-[var(--accent)] underline underline-offset-2">แก้ไขการตรวจทาน</Link></p>
+            <p className="mt-2 text-sm text-slate-600">ไม่นับ {view.allLocations.length - detectedRegionCount} บริเวณ (ไม่ผ่านหรือรอการคัดกรองด้วยอาคาร OSM หรือตัดออกตามการตรวจทาน) <Link href={reviewHref} className="font-semibold text-[var(--accent)] underline underline-offset-2">แก้ไขการตรวจทาน</Link></p>
           )}
           {detectedRegionCount === 0 && <p className="mt-3 text-sm text-slate-600">ไม่มีบริเวณที่นับรวมในรายงานนี้</p>}
         </header>
+
+        <OsmFilterSummary result={record.detection} />
 
         {detectedRegionCount > 0 && (
           <section className="surface space-y-4 p-4 sm:p-6">

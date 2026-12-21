@@ -5,8 +5,7 @@ import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
 import { formatAnalysisDate, formatKwh, formatNumber } from "@/lib/analysis/formatters";
-import { readHistory, useStorageReady, writeHistory } from "@/lib/analysis/storage";
-import type { AnalysisRecord } from "@/lib/analysis/types";
+import { clearHistory, deleteAnalysis, historyError, readHistory, useStorageReady } from "@/lib/analysis/storage";
 import { analysisView } from "@/lib/analysis/view";
 
 export default function HistoryPage() {
@@ -17,12 +16,14 @@ export default function HistoryPage() {
   const query = search.trim().toLocaleLowerCase();
   const results = history.filter(({ metadata }) => metadata.filename.toLocaleLowerCase().includes(query));
 
-  function updateHistory(records: AnalysisRecord[]) {
+  const loadError = ready ? historyError() : "";
+
+  async function updateHistory(change: () => Promise<void>) {
     try {
-      writeHistory(records);
+      await change();
       setError("");
-    } catch {
-      setError("เบราว์เซอร์บันทึกการเปลี่ยนแปลงไม่ได้ กรุณาลองใหม่");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "ลบรายการจากฐานข้อมูลไม่สำเร็จ กรุณาลองใหม่");
     }
   }
 
@@ -31,12 +32,12 @@ export default function HistoryPage() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-heading">ประวัติการวิเคราะห์</h1>
-          <p className="mt-2 text-sm leading-7 text-[var(--muted)] sm:text-base">เก็บผลล่าสุดสูงสุด 20 รายการในเบราว์เซอร์นี้</p>
+          <p className="mt-2 text-sm leading-7 text-[var(--muted)] sm:text-base">ผลวิเคราะห์ รายละเอียดแต่ละบริเวณ และค่าที่คำนวณเก็บในฐานข้อมูล PostgreSQL</p>
         </div>
         <Link href="/upload" className="action action--primary">วิเคราะห์ภาพใหม่ <UIcon name="arrow-right" /></Link>
       </header>
 
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
+      {(error || loadError) && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error || `โหลดประวัติไม่ได้: ${loadError}`}</p>}
 
       {!ready ? (
         <p role="status" className="text-sm text-[var(--muted)]">กำลังโหลดประวัติ…</p>
@@ -65,7 +66,7 @@ export default function HistoryPage() {
               </span>
             </label>
             <button type="button" className="action action--secondary text-red-800"
-              onClick={() => { if (window.confirm("ลบประวัติทั้งหมดในเบราว์เซอร์นี้หรือไม่?")) updateHistory([]); }}>
+              onClick={() => { if (window.confirm("ลบประวัติทั้งหมดจากฐานข้อมูลหรือไม่?")) void updateHistory(clearHistory); }}>
               <UIcon name="trash" />ล้างประวัติ
             </button>
           </div>
@@ -110,7 +111,7 @@ export default function HistoryPage() {
                       เปิดรายงาน <UIcon name="arrow-right" />
                     </Link>
                     <button type="button" className="action action--secondary" aria-label={`ลบ ${item.metadata.filename} จากประวัติ`}
-                      onClick={() => updateHistory(readHistory().filter(({ id }) => id !== item.id))}>
+                      onClick={() => void updateHistory(() => deleteAnalysis(item.id))}>
                       <UIcon name="trash" />
                     </button>
                   </div>

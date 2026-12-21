@@ -14,7 +14,9 @@ export default function PvgisSeasonalChart({ view }: { view: AnalysisView }) {
   const { resultImage } = view;
   const mount = pvgisMountKey(settings);
   // Calculate every region, including ones the user left out, so ticking one back is instant.
-  const eligible = view.allLocations.filter((location) => regionCapacity(location, settings.areaPerKwp) !== null);
+  // Regions that did not pass the OSM building filter never count, so PVGIS is not asked about them.
+  const eligible = view.allLocations.filter((location) => location.osm_status === "accepted"
+    && regionCapacity(location, settings.areaPerKwp) !== null);
   const missing = eligible.filter(({ region_id }) => !view.pvgis.regions[region_id]).length;
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);

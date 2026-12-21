@@ -1,8 +1,7 @@
-import type { AnalysisView } from "./view";
+import { regionStatusLabel as statusLabel, type AnalysisView } from "./view";
 import type { DetectionResult } from "./types";
 import { regionCapacity } from "./pvgis-run";
 
-const statusLabel = { included: "นับรวม", excluded: "ตัดออก (ผู้ใช้)", "low-score": "ตัดออก (คะแนนต่ำ)" } as const;
 
 function download(name: string, content: BlobPart, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -26,6 +25,8 @@ function regionRows(view: AnalysisView) {
     return {
       region_id: location.region_id,
       status: view.status(location.region_id),
+      osm_status: location.osm_status ?? "needs_review",
+      building_overlap_ratio: location.building_overlap_ratio ?? null,
       confidence: location.confidence,
       area_m2: location.area_m2,
       capacity_kwp: capacity,
@@ -37,14 +38,14 @@ function regionRows(view: AnalysisView) {
 }
 
 export function downloadCsv(result: DetectionResult, view: AnalysisView) {
-  const header = ["บริเวณ", "สถานะ", "คะแนนโมเดล (%)", "พื้นที่ (ตร.ม.)", "กำลังติดตั้ง (kWp)", "ผลผลิต PVGIS (kWh/ปี)", "ละติจูด", "ลองจิจูด"];
+  const header = ["บริเวณ", "สถานะ", "สถานะ OSM", "สัดส่วนทับอาคาร OSM", "คะแนนโมเดล (%)", "พื้นที่ (ตร.ม.)", "กำลังติดตั้ง (kWp)", "ผลผลิต PVGIS (kWh/ปี)", "ละติจูด", "ลองจิจูด"];
   const cell = (value: string | number | null) => {
     if (value === null) return "";
     const text = String(value);
     return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   };
   const rows = regionRows(view).map((row) => [
-    `#${row.region_id}`, statusLabel[row.status], row.confidence.toFixed(2), row.area_m2.toFixed(2),
+    `#${row.region_id}`, statusLabel[row.status], row.osm_status, row.building_overlap_ratio?.toFixed(3) ?? null, row.confidence.toFixed(2), row.area_m2.toFixed(2),
     row.capacity_kwp?.toFixed(2) ?? null, row.yearly_kwh?.toFixed(0) ?? null,
     row.latitude?.toFixed(7) ?? null, row.longitude?.toFixed(7) ?? null,
   ]);

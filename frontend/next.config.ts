@@ -14,6 +14,9 @@ const nextConfig: NextConfig = {
       { source: "/api/solar/region-labels/:outputId", destination: `${backendUrl}/region-labels/:outputId` },
       { source: "/api/solar/export-geojson/:outputId", destination: `${backendUrl}/export-geojson/:outputId` },
       { source: "/api/solar/outputs/:file", destination: `${backendUrl}/outputs/:file` },
+      { source: "/api/solar/analyses", destination: `${backendUrl}/analyses` },
+      { source: "/api/solar/analyses/:id", destination: `${backendUrl}/analyses/:id` },
+      { source: "/api/solar/analyses/:id/computed", destination: `${backendUrl}/analyses/:id/computed` },
     ];
   },
 };

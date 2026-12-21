@@ -144,7 +144,7 @@ export default function UploadBox() {
               <dl className="mt-3 space-y-3 text-sm">
                 <div><dt className="font-semibold text-[var(--ink)]">ขนาดภาพ</dt><dd className="text-[var(--muted)]">{formatNumber(requirements.min_size, 0)}–{formatNumber(requirements.max_size, 0)} พิกเซลต่อด้าน</dd></div>
                 <div><dt className="font-semibold text-[var(--ink)]">สีและระบบพิกัด</dt><dd className="text-[var(--muted)]">อย่างน้อย {requirements.min_bands} แถบสำหรับ RGB และระบบพิกัดแบบฉาย เช่น UTM</dd></div>
-                <div><dt className="font-semibold text-[var(--ink)]">ความละเอียด (GSD)</dt><dd className="text-[var(--muted)]">ไม่เกิน {requirements.max_gsd} เมตร/พิกเซล ค่าต่ำกว่า {requirements.recommended_min_gsd} ใช้ได้พร้อมคำเตือน</dd>
+                <div><dt className="font-semibold text-[var(--ink)]">ความละเอียด (GSD)</dt><dd className="text-[var(--muted)]">{requirements.min_gsd}–{requirements.max_gsd} เมตร/พิกเซล ไฟล์ที่อยู่นอกช่วงนี้จะถูกปฏิเสธ</dd>
                   <dd className="mt-1 text-xs leading-5 text-[var(--muted)]">GSD คือขนาดพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 หมายถึง 1 พิกเซลกว้าง 30 ซม. ค่ายิ่งน้อยภาพยิ่งละเอียด</dd></div>
               </dl>
             ) : <p className="mt-2 text-sm leading-6 text-[var(--muted)]">ระบบตรวจขนาดภาพ ระบบพิกัด และความละเอียดหลังส่งไฟล์</p>}

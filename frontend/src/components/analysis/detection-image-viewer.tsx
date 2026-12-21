@@ -8,7 +8,7 @@ import { formatNumber } from "@/lib/analysis/formatters";
 import { writeSettings } from "@/lib/analysis/settings";
 import { writeExcluded } from "@/lib/analysis/storage";
 import type { DetectedLocation, DetectionResult, GeoTiffAnalysis } from "@/lib/analysis/types";
-import { googleMapsUrl, type AnalysisView } from "@/lib/analysis/view";
+import { googleMapsUrl, regionStatusLabel, type AnalysisView } from "@/lib/analysis/view";
 
 type RegionShapes = Record<string, [number, number][]>;
 type LabelBounds = NonNullable<DetectedLocation["label_bbox_pixel"]>;
@@ -279,7 +279,7 @@ export default function DetectionImageViewer({
             <aside aria-label="รายการบริเวณที่ตรวจพบ" className="min-w-0 overflow-hidden rounded-xl border border-[var(--line)]">
               <div className="space-y-2 border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-3">
                 <h3 className="text-sm font-semibold text-slate-900">นับรวม {formatNumber(view.included.length, 0)} จาก {formatNumber(locations.length, 0)} บริเวณ</h3>
-                <p className="text-xs leading-5 text-slate-600">กดชื่อเพื่อดูบนภาพ · เอาเครื่องหมายถูกออกถ้าไม่ใช่แผงโซลาร์ ยอดรวมจะคำนวณใหม่ทันที</p>
+                <p className="text-xs leading-5 text-slate-600">กดชื่อเพื่อดูบนภาพ · นับรวมเฉพาะบริเวณที่ผ่านการคัดกรองด้วยอาคาร OSM · เอาเครื่องหมายถูกออกถ้าไม่ใช่แผงโซลาร์</p>
                 <label className="block text-xs font-medium text-slate-700">
                   ไม่นับบริเวณที่คะแนนต่ำกว่า <span className="tabular-nums font-semibold">{view.settings.minConfidence}%</span>
                   <input type="range" min={0} max={95} step={5} value={view.settings.minConfidence}
@@ -295,17 +295,18 @@ export default function DetectionImageViewer({
               <ul aria-label="บริเวณที่ตรวจพบ" className="max-h-64 divide-y divide-slate-100 overflow-y-auto p-1 xl:max-h-[min(55vh,32rem)]">
                 {locations.map((item) => {
                   const status = view.status(item.region_id);
+                  const locked = status === "low-score" || status === "osm-rejected" || status === "osm-review";
                   return (
                     <li key={item.region_id} className={`flex items-center gap-1 ${status === "included" ? "" : "opacity-60"}`}>
                       <input
                         type="checkbox"
-                        checked={status !== "excluded"}
-                        disabled={status === "low-score"}
+                        checked={status === "included" || status === "low-score"}
+                        disabled={locked}
                         onChange={(event) => writeExcluded(result.result_image, event.currentTarget.checked
                           ? view.excludedIds.filter((id) => id !== item.region_id)
                           : [...view.excludedIds, item.region_id])}
                         aria-label={`นับบริเวณ #${item.region_id} เป็นแผงโซลาร์`}
-                        title={status === "low-score" ? "คะแนนต่ำกว่าเกณฑ์ที่ตั้งไว้" : "นับเป็นแผงโซลาร์"}
+                        title={locked ? regionStatusLabel[status] : "นับเป็นแผงโซลาร์"}
                         className="ml-2 size-4 shrink-0 accent-[var(--accent)]"
                       />
                       <button
@@ -318,7 +319,7 @@ export default function DetectionImageViewer({
                         <span className="min-w-0">
                           <span className={`font-semibold ${status === "included" ? "" : "line-through"}`}>บริเวณ #{item.region_id}</span>
                           <span className="block text-xs text-slate-600">
-                            {formatNumber(item.area_m2, 1)} ตร.ม.{status === "excluded" ? " · ตัดออก" : status === "low-score" ? " · คะแนนต่ำ" : ""}
+                            {formatNumber(item.area_m2, 1)} ตร.ม. · {osmText(item)}{status === "excluded" ? " · ตัดออก" : status === "low-score" ? " · คะแนนต่ำ" : ""}
                           </span>
                         </span>
                         <span className="shrink-0 text-xs font-medium" aria-label={`คะแนนโมเดล ${formatNumber(item.confidence, 0)}%`}>{formatNumber(item.confidence, 0)}%</span>
@@ -339,4 +340,12 @@ export default function DetectionImageViewer({
       {LocationTable && <LocationTable view={view} locations={locations} selectedId={selection?.id ?? null} viewerId={viewerId} selectRegion={selectRegion} />}
     </>
   );
+}
+
+function osmText({ osm_status, building_overlap_ratio }: DetectedLocation) {
+  const overlap = building_overlap_ratio === null || building_overlap_ratio === undefined
+    ? "" : ` ${formatNumber(building_overlap_ratio * 100, 0)}%`;
+  if (osm_status === "accepted") return `ทับอาคาร${overlap}`;
+  if (osm_status === "rejected") return `ไม่ผ่าน OSM${overlap}`;
+  return "รอตรวจทาน";
 }
