@@ -101,7 +101,7 @@ function SavingsMonth({ resultImage, month, monthlyKwh, calculatedCount, detecte
       onSave();
       setStatus("บันทึกแล้ว กราฟอัปเดตตามตัวเลขเดือนนี้");
     } catch {
-      setStatus("เบราว์เซอร์บันทึกข้อมูลไม่ได้ กรุณาลองอีกครั้ง");
+      setStatus("บันทึกข้อมูลไม่ได้ กรุณาลองอีกครั้ง");
     }
   }
 
@@ -149,7 +149,7 @@ function SavingsMonth({ resultImage, month, monthlyKwh, calculatedCount, detecte
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <button type="submit" className="action action--primary w-full sm:w-auto" disabled={!hasDraft}>บันทึกเดือน{monthNames[month - 1]}</button>
           <p role="status" className="text-sm text-[var(--muted)]">
-            {status || (hasDraft ? "กำลังแสดงตัวอย่างผล กดบันทึกเพื่ออัปเดตกราฟ" : "ตัวเลขที่บันทึกจะเก็บในเบราว์เซอร์นี้")}
+            {status || (hasDraft ? "กำลังแสดงตัวอย่างผล กดบันทึกเพื่ออัปเดตกราฟ" : "ตัวเลขที่บันทึกจะเก็บไว้กับผลวิเคราะห์นี้ในฐานข้อมูล")}
           </p>
         </div>
       </form>

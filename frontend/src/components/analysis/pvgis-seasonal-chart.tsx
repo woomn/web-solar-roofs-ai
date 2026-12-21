@@ -14,7 +14,9 @@ export default function PvgisSeasonalChart({ view }: { view: AnalysisView }) {
   const { resultImage } = view;
   const mount = pvgisMountKey(settings);
   // Calculate every region, including ones the user left out, so ticking one back is instant.
-  const eligible = view.allLocations.filter((location) => regionCapacity(location, settings.areaPerKwp) !== null);
+  // Regions that did not pass the OSM building filter never count, so PVGIS is not asked about them.
+  const eligible = view.allLocations.filter((location) => location.osm_status === "accepted"
+    && regionCapacity(location, settings.areaPerKwp) !== null);
   const missing = eligible.filter(({ region_id }) => !view.pvgis.regions[region_id]).length;
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -48,7 +50,9 @@ export default function PvgisSeasonalChart({ view }: { view: AnalysisView }) {
 
       {estimate && <ProductionBars months={estimate.monthly} />}
       {pending && <p role="status" className="mt-3 text-sm text-[var(--muted)]">กำลังคำนวณผลรายบริเวณ {eligible.length - missing} / {eligible.length}</p>}
-      {!eligible.length && <p className="mt-3 text-sm text-[var(--muted)]">ไม่มีบริเวณที่มีพิกัดและกำลังติดตั้งเพียงพอสำหรับคำนวณ</p>}
+      {!eligible.length && <p className="mt-3 text-sm text-[var(--muted)]">{view.allLocations.some(({ osm_status }) => osm_status === "accepted")
+        ? "ไม่มีบริเวณที่มีพิกัดและกำลังติดตั้งเพียงพอสำหรับคำนวณ"
+        : "ยังไม่มีบริเวณที่ผ่านการคัดกรองด้วยขอบเขตอาคาร OSM จึงยังประเมินพลังงานไม่ได้"}</p>}
       {error && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <p role="alert" className="text-[var(--muted)]">{error}</p>

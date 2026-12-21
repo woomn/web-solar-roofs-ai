@@ -31,6 +31,7 @@ from .geotiff import (
     tile_core_ranges,
     validate_metadata,
 )
+from .osm import ACCEPTED, NEEDS_REVIEW, REJECTED, filter_regions
 from .preview import save_preview_and_result_images
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,27 @@ def get_model():
                 raise HTTPException(status_code=500, detail="ระบบต้องใช้โมเดล YOLO Segmentation")
 
     return model
+
+
+def apply_osm_filter(locations, osm_regions):
+    """Store each region's OSM status and return the counts, accepted area and capacity."""
+    for location, osm_region in zip(locations, osm_regions):
+        location.update(osm_region)
+
+    accepted = [item for item in locations if item["osm_status"] == ACCEPTED]
+    region_counts = {
+        "before_filter": len(locations),
+        "accepted": len(accepted),
+        "rejected": sum(item["osm_status"] == REJECTED for item in locations),
+        "needs_review": sum(item["osm_status"] == NEEDS_REVIEW for item in locations),
+    }
+
+    # Total area and capacity count only regions that passed the OSM building filter.
+    detected_area_m2 = sum(item["area_m2"] for item in accepted)
+
+    # Estimate 1 kWp per 5.5 m² of detected area.
+    capacity_kwp = detected_area_m2 / 5.5 if detected_area_m2 > 0 else 0
+    return region_counts, detected_area_m2, capacity_kwp
 
 
 def detect_geotiff(saved_filename: str):
@@ -210,11 +232,10 @@ def detect_geotiff(saved_filename: str):
             )
 
         with rasterio.open(tif_path) as src:
-            detected_locations, detected_area_m2 = build_detected_locations(src, area_crs, detections)
+            detected_locations, _ = build_detected_locations(src, area_crs, detections)
+            osm_regions, osm_filter = filter_regions(src, area_crs, detections)
 
-        # Estimate 1 kWp per 5.5 m² of detected area.
-        capacity_kwp = detected_area_m2 / 5.5 if detected_area_m2 > 0 else 0
-
+        region_counts, detected_area_m2, capacity_kwp = apply_osm_filter(detected_locations, osm_regions)
 
         label_bounds = save_preview_and_result_images(
             tif_path=tif_path,
@@ -262,6 +283,8 @@ def detect_geotiff(saved_filename: str):
             # Preserve the legacy panel_count field as an alias for region_count.
             "panel_count": region_count,
             "region_count": region_count,
+            "region_counts": region_counts,
+            "osm_filter": osm_filter,
 
             "confidence": round(confidence, 2),
             "mask_pixel_area": round(total_mask_pixel_area, 2),
@@ -274,7 +297,7 @@ def detect_geotiff(saved_filename: str):
             "result_image": f"/outputs/{result_image_name}",
             "region_geometry": f"/outputs/{region_geometry_name}",
             "calculation": {
-                "area_formula": "sum of mask polygon areas in a local equal-area projection",
+                "area_formula": "sum of accepted mask polygon areas in a local equal-area projection",
                 "capacity_formula": "detected_area_m2 / 5.5",
                 "note": "กำลังติดตั้งเป็นค่าประมาณจากพื้นที่ ระบบใช้ PVGIS เพื่อประมาณพลังงาน",
             },

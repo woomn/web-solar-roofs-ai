@@ -17,8 +17,37 @@ def is_geotiff(filename: str | None) -> bool:
 
 
 def metric_resolution(src):
+    """Return the ground size of one pixel along x and y, in metres.
+
+    The CRS's own unit is used when it matches the ground closely, as in UTM. Web Mercator
+    (EPSG:3857) stretches distances by 1/cos(latitude), so its "metres" overstate the ground
+    size by 6% at 19°N; there the size is measured on the ground at the image centre instead.
+    """
     _, meters_per_unit = src.crs.linear_units_factor
-    return tuple(resolution * meters_per_unit for resolution in src.res)
+    nominal = tuple(resolution * meters_per_unit for resolution in src.res)
+    try:
+        ground = ground_resolution(src)
+    except Exception:
+        return nominal
+    if all(math.isfinite(value) and value > 0 for value in ground) and any(
+        abs(g - n) > 0.01 * n for g, n in zip(ground, nominal)
+    ):
+        return ground
+    return nominal
+
+
+def ground_resolution(src):
+    """Measure one pixel step along each axis at the image centre in a local equal-area CRS."""
+    from rasterio.crs import CRS
+    from rasterio.warp import transform as transform_coords
+
+    column, row = src.width / 2, src.height / 2
+    pixels = [(column, row), (column + 1, row), (column, row + 1)]
+    xs, ys = zip(*[src.transform * point for point in pixels])
+    lon, lat = transform_coords(src.crs, "EPSG:4326", [xs[0]], [ys[0]])
+    local = CRS.from_proj4(f"+proj=aeqd +lat_0={lat[0]} +lon_0={lon[0]} +datum=WGS84 +units=m +no_defs")
+    x, y = transform_coords(src.crs, local, list(xs), list(ys))
+    return (math.hypot(x[1] - x[0], y[1] - y[0]), math.hypot(x[2] - x[0], y[2] - y[0]))
 
 
 def validate_metadata(src):

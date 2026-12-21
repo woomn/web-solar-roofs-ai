@@ -13,13 +13,14 @@ import numpy as np
 from fastapi import HTTPException, UploadFile
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
+from rasterio.warp import transform as transform_coords
 from starlette.routing import Mount
 
 from backend.main import app
-from backend.solar_roof import api, detection
+from backend.solar_roof import api, detection, history, osm
 
 
-def geotiff_bytes(width=256, height=256, gsd=0.3):
+def geotiff_bytes(width=1024, height=1024, gsd=0.3):
     with MemoryFile() as memory:
         with memory.open(
             driver="GTiff",
@@ -32,6 +33,15 @@ def geotiff_bytes(width=256, height=256, gsd=0.3):
         ) as image:
             image.write(np.zeros((3, height, width), dtype=np.uint8))
         return memory.read()
+
+
+def building_response(pixel_ring, gsd=0.3, origin=(650_000, 1_500_000)):
+    """An Overpass response with one building drawn in source-image pixels of ``geotiff_bytes``."""
+    xs = [origin[0] + x * gsd for x, _ in pixel_ring]
+    ys = [origin[1] - y * gsd for _, y in pixel_ring]
+    lons, lats = transform_coords("EPSG:32647", "EPSG:4326", xs, ys)
+    geometry = [{"lat": lat, "lon": lon} for lon, lat in zip(lons, lats)]
+    return {"elements": [{"type": "way", "id": 1, "geometry": geometry + geometry[:1]}]}
 
 
 class AnalysisWorkflowTests(unittest.TestCase):
@@ -53,7 +63,11 @@ class AnalysisWorkflowTests(unittest.TestCase):
     def test_api_routes_remain_available(self):
         self.assertEqual(
             set(app.openapi()["paths"]),
-            {"/", "/requirements", "/analyze-geotiff", "/sample-geotiff", "/detect-geotiff", "/region-labels/{output_id}", "/export-geojson/{output_id}"},
+            {
+                "/", "/requirements", "/analyze-geotiff", "/sample-geotiff", "/detect-geotiff",
+                "/region-labels/{output_id}", "/export-geojson/{output_id}",
+                "/analyses", "/analyses/{analysis_id}", "/analyses/{analysis_id}/computed", "/analyses/{analysis_id}/osm-filter",
+            },
         )
         self.assertIn("/outputs", {route.path for route in app.routes if isinstance(route, Mount)})
 
@@ -84,7 +98,9 @@ class AnalysisWorkflowTests(unittest.TestCase):
         mask = np.array([(8, 10), (24, 10), (24, 26), (8, 26)])
         yolo_result = SimpleNamespace(boxes=None, masks=SimpleNamespace(xy=[mask]))
         empty_result = SimpleNamespace(boxes=None, masks=None)
-        with patch.object(detection, "get_model") as get_model:
+        with patch.object(detection, "get_model") as get_model, \
+                patch.object(osm, "fetch_overpass", return_value=building_response([(0, 0), (40, 0), (40, 40), (0, 40)])), \
+                patch.object(history, "is_configured", return_value=False):
             get_model.return_value.predict.side_effect = [[yolo_result], [empty_result]]
             result = api.detect_geotiff(api.DetectRequest(saved_filename=metadata["saved_filename"]))
 
@@ -92,6 +108,9 @@ class AnalysisWorkflowTests(unittest.TestCase):
         self.assertEqual(result["region_count"], 1)
         self.assertEqual(result["panel_count"], result["region_count"])
         self.assertGreater(result["detected_area_m2"], 0)
+        self.assertEqual(result["region_counts"], {"before_filter": 1, "accepted": 1, "rejected": 0, "needs_review": 0})
+        self.assertEqual(result["detected_locations"][0]["osm_status"], "accepted")
+        self.assertFalse(result["history_saved"])
         self.assertEqual(result["detected_locations"][0]["center_pixel"], {"x": 16.0, "y": 18.0})
         left, top, right, bottom = result["detected_locations"][0]["label_bbox_pixel"]
         self.assertTrue(0 <= left < right <= result["image_width"])

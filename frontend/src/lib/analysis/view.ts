@@ -3,7 +3,17 @@ import { readSettings, type AnalysisSettings } from "./settings";
 import { readExcluded, readPvgis } from "./storage";
 import type { DetectedLocation, DetectionResult } from "./types";
 
-export type RegionStatus = "included" | "excluded" | "low-score";
+/** Why a region does or does not count. OSM filter results come first, so a region that has not
+ * passed the building filter is never counted, whatever its score. */
+export type RegionStatus = "included" | "excluded" | "low-score" | "osm-rejected" | "osm-review";
+
+export const regionStatusLabel: Record<RegionStatus, string> = {
+  included: "นับรวม",
+  excluded: "ตัดออก (ผู้ใช้)",
+  "low-score": "ตัดออก (คะแนนต่ำ)",
+  "osm-rejected": "ไม่ผ่านการคัดกรอง OSM",
+  "osm-review": "รอตรวจทาน (OSM ตัดสินไม่ได้)",
+};
 
 export type AnalysisView = {
   resultImage: string;
@@ -13,6 +23,8 @@ export type AnalysisView = {
   /** Regions that count towards totals after the user's review and the score filter. */
   included: DetectedLocation[];
   status: (regionId: number) => RegionStatus;
+  /** How many regions have each status. */
+  statusCounts: Record<RegionStatus, number>;
   excludedIds: number[];
   /** Results saved before per-region data existed cannot be reviewed; totals come from the backend. */
   legacy: boolean;
@@ -28,11 +40,15 @@ export function analysisView(result: DetectionResult, settings: AnalysisSettings
   const excludedIds = readExcluded(result.result_image);
   const excluded = new Set(excludedIds);
   const status = (regionId: number): RegionStatus => {
-    if (excluded.has(regionId)) return "excluded";
     const location = allLocations.find(({ region_id }) => region_id === regionId);
+    if (location?.osm_status === "rejected") return "osm-rejected";
+    if (location?.osm_status !== "accepted") return "osm-review";
+    if (excluded.has(regionId)) return "excluded";
     return location && location.confidence < settings.minConfidence ? "low-score" : "included";
   };
   const included = allLocations.filter(({ region_id }) => status(region_id) === "included");
+  const statusCounts: Record<RegionStatus, number> = { included: 0, excluded: 0, "low-score": 0, "osm-rejected": 0, "osm-review": 0 };
+  for (const { region_id } of allLocations) statusCounts[status(region_id)] += 1;
   const areaM2 = legacy ? result.detected_area_m2 : included.reduce((sum, { area_m2 }) => sum + area_m2, 0);
   const totals = legacy
     ? { count: regionCount, areaM2, capacityKwp: areaM2 / settings.areaPerKwp, averageConfidence: result.confidence }
@@ -44,7 +60,7 @@ export function analysisView(result: DetectionResult, settings: AnalysisSettings
     };
   const pvgis = readPvgis(result.result_image, settings);
   return {
-    resultImage: result.result_image, settings, allLocations, included, status, excludedIds, legacy, totals, pvgis,
+    resultImage: result.result_image, settings, allLocations, included, status, statusCounts, excludedIds, legacy, totals, pvgis,
     production: regionalProduction(included, pvgis.regions),
   };
 }
@@ -75,4 +91,14 @@ export function investment(capacityKwp: number, yearlyKwh: number, settings: Ana
 export function googleMapsUrl({ latitude, longitude }: DetectedLocation) {
   return latitude === null || longitude === null ? null
     : `https://www.google.com/maps/search/?api=1&query=${latitude.toFixed(7)},${longitude.toFixed(7)}`;
+}
+
+/** Why regions are not counted, for example "รอตรวจทาน OSM 38 · คะแนนต่ำ 2", or "" when every region counts. */
+export function notCountedSummary({ statusCounts, settings }: AnalysisView) {
+  return [
+    statusCounts["osm-rejected"] && `ไม่ผ่านการคัดกรอง OSM ${statusCounts["osm-rejected"]}`,
+    statusCounts["osm-review"] && `รอตรวจทานเพราะ OSM ตัดสินไม่ได้ ${statusCounts["osm-review"]}`,
+    statusCounts.excluded && `ผู้ใช้ตัดออก ${statusCounts.excluded}`,
+    statusCounts["low-score"] && `คะแนนต่ำกว่า ${settings.minConfidence}% ${statusCounts["low-score"]}`,
+  ].filter(Boolean).join(" · ");
 }
