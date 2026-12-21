@@ -6,7 +6,7 @@ import { regionCapacity } from "@/lib/analysis/pvgis-run";
 import { areaFormula, formatAnalysisDate, formatBaht, formatKwh, formatNumber } from "@/lib/analysis/formatters";
 import { aspectLabel } from "@/lib/analysis/settings";
 import type { DetectionResult, GeoTiffAnalysis } from "@/lib/analysis/types";
-import { investment, panelLifetimeYears, type AnalysisView } from "@/lib/analysis/view";
+import { investment, notCountedSummary, panelLifetimeYears, type AnalysisView } from "@/lib/analysis/view";
 
 export default function PrintReport({
   metadata,
@@ -25,6 +25,7 @@ export default function PrintReport({
   const locations = view.legacy ? [] : view.included;
   const detectedRegionCount = totals.count;
   const removedCount = view.allLocations.length - view.included.length;
+  const notCounted = notCountedSummary(view);
   const energyEstimates = pvgisTotals(regional ?? undefined);
   const tiltText = settings.tiltMode === "optimal" ? "มุมเอียงที่ PVGIS แนะนำตามพิกัดของแต่ละบริเวณ" : `มุมเอียง ${settings.tilt}°`;
   const calculatedKwp = locations.reduce((sum, location) =>
@@ -50,9 +51,11 @@ export default function PrintReport({
       ? (totals.areaM2 / imageAreaM2) * 100
       : null;
 
-  const confidenceInterpretation = detectedRegionCount === 0
+  const confidenceInterpretation = view.allLocations.length === 0 && detectedRegionCount === 0
     ? "โมเดลไม่พบผลที่ผ่านเกณฑ์ในภาพนี้ หากพื้นที่เป้าหมายมีแผงที่ทราบอยู่แล้ว ควรตรวจความละเอียดของภาพและขอบเขตที่ถ่าย"
-    : `คะแนนโมเดลคือความมั่นใจของโมเดล ไม่ใช่ความแม่นยำของระบบ ${removedCount > 0 ? `ผู้ใช้ตรวจทานแล้วตัดออก ${removedCount} บริเวณ (ตัดเองหรือคะแนนต่ำกว่า ${settings.minConfidence}%) ` : ""}ควรพิจารณาภาพผลตรวจจับร่วมด้วย`;
+    : detectedRegionCount === 0
+      ? `โมเดลตรวจพบ ${view.allLocations.length} บริเวณ แต่ยังไม่มีบริเวณที่นับรวม (${notCounted}) พื้นที่และกำลังติดตั้งจึงเป็นศูนย์`
+      : `คะแนนโมเดลคือความมั่นใจของโมเดล ไม่ใช่ความแม่นยำของระบบ ${removedCount > 0 ? `ไม่นับ ${removedCount} บริเวณ (${notCounted}) ` : ""}ควรพิจารณาภาพผลตรวจจับร่วมด้วย`;
 
   return (
     <article className="official-report">
@@ -116,8 +119,9 @@ export default function PrintReport({
 
         <p className="official-paragraph">
           จากการวิเคราะห์ไฟล์ภาพ {metadata.filename}{" "}
-          ระบบตรวจพบพื้นที่ที่คาดว่าเป็น Solar Rooftop จำนวน{" "}
-          {formatNumber(detectedRegionCount, 0)} บริเวณ
+          โมเดลตรวจพบพื้นที่ที่คาดว่าเป็น Solar Rooftop{" "}
+          {formatNumber(view.legacy ? detectedRegionCount : view.allLocations.length, 0)} บริเวณ
+          {" "}นับรวมหลังคัดกรอง {formatNumber(detectedRegionCount, 0)} บริเวณ
           {totals.averageConfidence !== null && ` คะแนนโมเดลเฉลี่ย ${formatNumber(totals.averageConfidence, 0)}%`}
           {" "}พื้นที่รวมที่ตรวจพบประมาณ {formatNumber(totals.areaM2, 2)}{" "}
           ตารางเมตร
@@ -148,8 +152,8 @@ export default function PrintReport({
           <tbody>
             <tr>
               <td style={{ textAlign: "center" }}>1</td>
-              <td>จำนวนพื้นที่ Solar Rooftop ที่ตรวจพบ</td>
-              <td>{formatNumber(detectedRegionCount, 0)} บริเวณ</td>
+              <td>จำนวนพื้นที่ Solar Rooftop ที่นับรวม / ที่ตรวจพบ</td>
+              <td>{formatNumber(detectedRegionCount, 0)} / {formatNumber(view.legacy ? detectedRegionCount : view.allLocations.length, 0)} บริเวณ</td>
             </tr>
 
             <tr>
@@ -335,7 +339,7 @@ export default function PrintReport({
             {result.osm_filter && result.osm_filter.state !== "applied" && result.osm_filter.state !== "not_needed" && " (ข้อมูล OSM ไม่พร้อมใช้ ผลจึงยังไม่ผ่านการคัดกรอง)"}
             {result.osm_filter && ` ข้อมูลอาคาร ${result.osm_filter.attribution}`}
           </li>}
-          {removedCount > 0 && <li>ไม่นับ {removedCount} บริเวณที่ไม่ผ่านหรือรอการคัดกรองด้วยอาคาร OSM ผู้ใช้ตรวจทานแล้วว่าไม่ใช่แผง หรือคะแนนโมเดลต่ำกว่า {settings.minConfidence}%</li>}
+          {removedCount > 0 && <li>ไม่นับ {removedCount} บริเวณ: {notCounted}</li>}
           {regional && <li>ผลผลิตรวมจาก PVGIS คือผลรวมของบริเวณที่คำนวณสำเร็จโดยใช้พิกัดและกำลังติดตั้งของแต่ละบริเวณ
             {regional.period ? ` อ้างอิงข้อมูล ค.ศ. ${regional.period.from}–${regional.period.to}` : ""}
           </li>}

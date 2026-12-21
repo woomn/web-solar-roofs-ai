@@ -6,6 +6,7 @@ import os
 import shutil
 import uuid
 
+import numpy as np
 import rasterio
 from rasterio.warp import transform_geom
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
@@ -25,9 +26,10 @@ from .config import (
     YOLO_CONF_THRESHOLD,
 )
 from . import history
-from .detection import detect_geotiff as run_detection
+from .detection import apply_osm_filter, detect_geotiff as run_detection
 from .geometry import equal_area_crs, image_ground_area
 from .geotiff import is_geotiff, metric_resolution, validate_metadata
+from .osm import filter_regions
 from .preview import recover_label_bounds
 
 logger = logging.getLogger(__name__)
@@ -247,6 +249,36 @@ def update_computed(analysis_id: uuid.UUID, update: ComputedUpdate):
     if computed is None:
         raise HTTPException(status_code=404, detail="ไม่พบผลการวิเคราะห์นี้")
     return {"computed": computed}
+
+
+@router.post("/analyses/{analysis_id}/osm-filter")
+def rerun_osm_filter(analysis_id: uuid.UUID):
+    """Run the OSM building filter again for a stored analysis, for example after Overpass was down."""
+    record = _history(history.get_analysis, str(analysis_id))
+    if record is None:
+        raise HTTPException(status_code=404, detail="ไม่พบผลการวิเคราะห์นี้")
+    detection = record["detection"]
+    locations = detection["detected_locations"]
+    output_id = os.path.basename(detection["result_image"]).removesuffix("_result.jpg")
+    saved_filename = os.path.basename(detection["filename"])
+    try:
+        shapes = json.loads((OUTPUT_DIR / f"{output_id}_regions.json").read_text())
+        with rasterio.open(UPLOAD_DIR / saved_filename) as src:
+            area_crs = equal_area_crs(src)
+            masks = [{"polygon": np.asarray(shapes[str(location["region_id"])], dtype=np.float64)} for location in locations]
+            osm_regions, osm_filter = filter_regions(src, area_crs, masks)
+    except (FileNotFoundError, KeyError, rasterio.errors.RasterioIOError):
+        raise HTTPException(status_code=404, detail="ไม่พบไฟล์ต้นฉบับหรือขอบเขตของผลนี้") from None
+
+    region_counts, area_m2, capacity_kwp = apply_osm_filter(locations, osm_regions)
+    detection.update(
+        region_counts=region_counts,
+        osm_filter=osm_filter,
+        detected_area_m2=round(area_m2, 2),
+        capacity_kwp=round(capacity_kwp, 2),
+    )
+    _history(history.update_osm_filter, str(analysis_id), detection)
+    return _history(history.get_analysis, str(analysis_id))
 
 
 @router.delete("/analyses/{analysis_id}")

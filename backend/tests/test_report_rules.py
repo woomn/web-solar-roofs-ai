@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+import urllib.error
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +16,8 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
 from backend.solar_roof import api, detection, history, osm
-from backend.solar_roof.geometry import equal_area_crs
+from backend.solar_roof.geometry import equal_area_crs, image_ground_area
+from backend.solar_roof.geotiff import metric_resolution
 
 try:
     from .test_workflow import building_response, geotiff_bytes
@@ -102,10 +104,50 @@ class OsmFilterTests(unittest.TestCase):
         regions, _ = self.run_filter([square(110, 110, 20), square(180, 180, 20)], response)
         self.assertEqual([region["osm_status"] for region in regions], ["accepted", "rejected"])
 
+    def test_next_overpass_server_is_tried_when_one_fails(self):
+        answers = iter([urllib.error.URLError("busy"), BytesIO(b'{"elements": [], "remark": "runtime error: timeout"}'),
+                        BytesIO(b'{"elements": [{"type": "way"}]}')])
+
+        def urlopen(request, **kwargs):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with patch.object(osm, "OVERPASS_URLS", ["https://a", "https://b", "https://c"]), \
+                patch.object(osm.urllib.request, "urlopen", side_effect=urlopen):
+            self.assertEqual(osm.fetch_overpass((1, 2, 3, 4)), {"elements": [{"type": "way"}]})
+
+        with patch.object(osm, "OVERPASS_URLS", ["https://a"]), \
+                patch.object(osm.urllib.request, "urlopen", side_effect=urllib.error.URLError("down")):
+            with self.assertRaises(osm.OsmUnavailable):
+                osm.fetch_overpass((1, 2, 3, 4))
+
     def test_overpass_query_asks_for_buildings_in_the_box(self):
         query = osm.overpass_query((13.1, 100.9, 13.2, 101.0))
         self.assertIn('way["building"](13.1000000,100.9000000,13.2000000,101.0000000)', query)
         self.assertIn("out geom", query)
+
+
+class GroundResolutionTests(unittest.TestCase):
+    def test_web_mercator_resolution_is_measured_on_the_ground(self):
+        # 0.3 Web Mercator "metres" at about 19°N cover about 0.3 × cos(19°) ≈ 0.284 m on the ground.
+        x, y = 11_120_537.0, 2_158_800.0
+        with MemoryFile() as memory:
+            with memory.open(driver="GTiff", width=512, height=512, count=3, dtype="uint8",
+                             crs="EPSG:3857", transform=from_origin(x, y, 0.3, 0.3)) as image:
+                image.write(np.zeros((3, 512, 512), dtype=np.uint8))
+            with memory.open() as src:
+                gsd_x, gsd_y = metric_resolution(src)
+                pixel_area = image_ground_area(src, equal_area_crs(src)) / (512 * 512)
+        self.assertAlmostEqual(gsd_x, 0.284, delta=0.003)
+        self.assertAlmostEqual(gsd_y, 0.284, delta=0.003)
+        self.assertAlmostEqual(gsd_x * gsd_y, pixel_area, delta=pixel_area * 0.01)
+
+    def test_utm_resolution_keeps_the_file_value(self):
+        memory, src = open_image(gsd=0.3)
+        with memory, src:
+            self.assertEqual(metric_resolution(src), (0.3, 0.3))
 
 
 class FilteredDetectionTests(unittest.TestCase):
@@ -240,6 +282,33 @@ class PostgresHistoryTests(unittest.TestCase):
         self.assertEqual(stored["metadata"]["metadata"]["width"], 1024)
         self.assertEqual(stored["detection"]["region_counts"]["accepted"], 1)
         self.assertEqual(stored["detection"]["detected_locations"][0]["osm_status"], "accepted")
+
+    def test_osm_filter_can_be_run_again(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for module in (api, detection):
+            self.enterContext(patch.object(module, "UPLOAD_DIR", root))
+            self.enterContext(patch.object(module, "OUTPUT_DIR", root))
+        metadata = api.analyze_geotiff(UploadFile(file=BytesIO(geotiff_bytes()), filename="roofs.tif"))
+        result = SimpleNamespace(boxes=None, masks=SimpleNamespace(xy=[square(120, 120, 20), square(500, 500, 20)]))
+        with patch.object(detection, "get_model") as get_model, \
+                patch.object(osm, "fetch_overpass", side_effect=osm.OsmUnavailable("down")):
+            get_model.return_value.predict.return_value = [result]
+            detected = api.detect_geotiff(api.DetectRequest(saved_filename=metadata["saved_filename"]))
+        self.assertEqual(detected["region_counts"]["needs_review"], 2)
+        self.assertTrue(history.get_analysis(detected["analysis_id"])["detection"]["history_saved"])
+
+        building = building_response([(100, 100), (200, 100), (200, 200), (100, 200)])
+        with patch.object(osm, "fetch_overpass", return_value=building):
+            updated = api.rerun_osm_filter(detected["analysis_id"])
+
+        self.assertEqual(updated["detection"]["osm_filter"]["state"], "applied")
+        self.assertEqual(updated["detection"]["region_counts"], {"before_filter": 2, "accepted": 1, "rejected": 1, "needs_review": 0})
+        self.assertEqual(sorted(item["osm_status"] for item in updated["detection"]["detected_locations"]), ["accepted", "rejected"])
+        self.assertAlmostEqual(updated["detection"]["detected_area_m2"], 36.0, delta=0.5)
+        self.assertAlmostEqual(updated["detection"]["capacity_kwp"], updated["detection"]["detected_area_m2"] / 5.5, places=1)
+        with history.connect() as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT osm_filter_state, accepted_count, needs_review_count FROM analyses WHERE id = %s", (detected["analysis_id"],))
+            self.assertEqual(cursor.fetchone(), ("applied", 1, 0))
 
     def test_unreachable_database_is_reported(self):
         with patch.object(history, "DATABASE_URL", None):

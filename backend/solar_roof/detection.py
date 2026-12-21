@@ -60,6 +60,27 @@ def get_model():
     return model
 
 
+def apply_osm_filter(locations, osm_regions):
+    """Store each region's OSM status and return the counts, accepted area and capacity."""
+    for location, osm_region in zip(locations, osm_regions):
+        location.update(osm_region)
+
+    accepted = [item for item in locations if item["osm_status"] == ACCEPTED]
+    region_counts = {
+        "before_filter": len(locations),
+        "accepted": len(accepted),
+        "rejected": sum(item["osm_status"] == REJECTED for item in locations),
+        "needs_review": sum(item["osm_status"] == NEEDS_REVIEW for item in locations),
+    }
+
+    # Total area and capacity count only regions that passed the OSM building filter.
+    detected_area_m2 = sum(item["area_m2"] for item in accepted)
+
+    # Estimate 1 kWp per 5.5 m² of detected area.
+    capacity_kwp = detected_area_m2 / 5.5 if detected_area_m2 > 0 else 0
+    return region_counts, detected_area_m2, capacity_kwp
+
+
 def detect_geotiff(saved_filename: str):
     safe_name = os.path.basename(saved_filename)
     tif_path = UPLOAD_DIR / safe_name
@@ -214,22 +235,7 @@ def detect_geotiff(saved_filename: str):
             detected_locations, _ = build_detected_locations(src, area_crs, detections)
             osm_regions, osm_filter = filter_regions(src, area_crs, detections)
 
-        for location, osm_region in zip(detected_locations, osm_regions):
-            location.update(osm_region)
-
-        accepted = [item for item in detected_locations if item["osm_status"] == ACCEPTED]
-        region_counts = {
-            "before_filter": region_count,
-            "accepted": len(accepted),
-            "rejected": sum(item["osm_status"] == REJECTED for item in detected_locations),
-            "needs_review": sum(item["osm_status"] == NEEDS_REVIEW for item in detected_locations),
-        }
-
-        # Total area and capacity count only regions that passed the OSM building filter.
-        detected_area_m2 = sum(item["area_m2"] for item in accepted)
-
-        # Estimate 1 kWp per 5.5 m² of detected area.
-        capacity_kwp = detected_area_m2 / 5.5 if detected_area_m2 > 0 else 0
+        region_counts, detected_area_m2, capacity_kwp = apply_osm_filter(detected_locations, osm_regions)
 
         label_bounds = save_preview_and_result_images(
             tif_path=tif_path,

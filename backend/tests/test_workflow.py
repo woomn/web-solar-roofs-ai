@@ -66,7 +66,7 @@ class AnalysisWorkflowTests(unittest.TestCase):
             {
                 "/", "/requirements", "/analyze-geotiff", "/sample-geotiff", "/detect-geotiff",
                 "/region-labels/{output_id}", "/export-geojson/{output_id}",
-                "/analyses", "/analyses/{analysis_id}", "/analyses/{analysis_id}/computed",
+                "/analyses", "/analyses/{analysis_id}", "/analyses/{analysis_id}/computed", "/analyses/{analysis_id}/osm-filter",
             },
         )
         self.assertIn("/outputs", {route.path for route in app.routes if isinstance(route, Mount)})

@@ -106,7 +106,9 @@ def save_analysis(metadata: dict, detection: dict, url=None) -> str:
     analysis_id = str(uuid.uuid4())
     locations = detection.get("detected_locations") or []
     counts = detection.get("region_counts") or {}
-    summary = {key: value for key, value in detection.items() if key != "detected_locations"}
+    # Whether the record was saved is known from the database itself, not from the response.
+    unsaved_fields = {"detected_locations", "analysis_id", "history_saved", "history_error"}
+    summary = {key: value for key, value in detection.items() if key not in unsaved_fields}
     meta = metadata.get("metadata") or {}
 
     with connect(url) as connection, connection.cursor() as cursor:
@@ -220,7 +222,12 @@ def _records(cursor, where: str, params) -> list[dict]:
             "id": str(analysis_id),
             "analyzed_at": analyzed_at.isoformat(),
             "metadata": metadata,
-            "detection": {**detection, "analysis_id": str(analysis_id), "detected_locations": regions.get(analysis_id, [])},
+            "detection": {
+                **{key: value for key, value in detection.items() if key != "history_error"},
+                "analysis_id": str(analysis_id),
+                "history_saved": True,
+                "detected_locations": regions.get(analysis_id, []),
+            },
             "computed": computed,
         }
         for analysis_id, analyzed_at, metadata, detection, computed in analyses
@@ -261,3 +268,30 @@ def delete_all(url=None) -> int:
         cursor.execute("DELETE FROM analyses")
         return cursor.rowcount
 
+
+
+def update_osm_filter(analysis_id: str, detection: dict, url=None) -> None:
+    """Store a re-run of the OSM filter: region statuses, counts, accepted area and capacity."""
+    counts = detection["region_counts"]
+    summary = {key: value for key, value in detection.items() if key != "detected_locations"}
+    with connect(url) as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE analyses SET osm_filter_state = %s, region_count_before_filter = %s,
+                accepted_count = %s, rejected_count = %s, needs_review_count = %s,
+                accepted_area_m2 = %s, capacity_kwp = %s, detection = %s
+            WHERE id = %s
+            """,
+            (
+                detection["osm_filter"]["state"], counts["before_filter"], counts["accepted"],
+                counts["rejected"], counts["needs_review"], detection["detected_area_m2"],
+                detection["capacity_kwp"], _json(summary), analysis_id,
+            ),
+        )
+        cursor.executemany(
+            "UPDATE analysis_regions SET osm_status = %s, building_overlap_ratio = %s WHERE analysis_id = %s AND region_id = %s",
+            [
+                (location["osm_status"], location["building_overlap_ratio"], analysis_id, location["region_id"])
+                for location in detection["detected_locations"]
+            ],
+        )

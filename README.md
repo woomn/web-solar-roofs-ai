@@ -37,7 +37,7 @@ The API accepts one `.tif` or `.tiff` at a time with a projected CRS, at least t
 
 Analysis history needs PostgreSQL. Create an empty database (for example `createdb solar_roof`) and set `SOLAR_DATABASE_URL`; the API creates its tables on first use. Without it, detection still runs, but results are not kept in the history.
 
-After detection, each region is compared with building outlines from OpenStreetMap, fetched through the Overpass API for the image bounds. A region whose mask lies at least 50% on a building is `accepted`, below that it is `rejected`, and when OSM cannot be reached or has no buildings in the image it is `needs_review`. Total area, kWp and PVGIS energy count only `accepted` regions.
+After detection, each region is compared with building outlines from OpenStreetMap, fetched through the Overpass API for the image bounds. A region whose mask lies at least 50% on a building is `accepted`, below that it is `rejected`, and when OSM cannot be reached or has no buildings in the image it is `needs_review`. The Analysis and Report pages can run the filter again later without repeating detection. Total area, kWp and PVGIS energy count only `accepted` regions.
 
 ## Configuration
 
@@ -45,8 +45,8 @@ After detection, each region is compared with building outlines from OpenStreetM
 | --- | --- | --- | --- |
 | `SOLAR_MODEL_PATH` | FastAPI | `backend/best.pt` | Path to the segmentation checkpoint |
 | `SOLAR_DATABASE_URL` | FastAPI | none | PostgreSQL connection for analysis history, region details and computed values (`DATABASE_URL` also works) |
-| `SOLAR_OVERPASS_URL` | FastAPI | `https://overpass-api.de/api/interpreter` | Overpass API used to fetch OSM building outlines |
-| `SOLAR_OSM_TIMEOUT` | FastAPI | `20` | Seconds to wait for Overpass before regions are marked `needs_review` |
+| `SOLAR_OVERPASS_URL` | FastAPI | overpass-api.de, then two public mirrors | Comma-separated Overpass servers, tried in order, for OSM building outlines |
+| `SOLAR_OSM_TIMEOUT` | FastAPI | `15` | Seconds to wait for each Overpass server before regions are marked `needs_review` |
 | `SOLAR_OSM_FILTER` | FastAPI | `1` | Set to `0` to skip the OSM request; every region is then `needs_review` |
 | `SOLAR_SAMPLE_GEOTIFF` | FastAPI | `backend/sample.tif` | Optional sample. The Upload page shows a demo button when the file exists |
 | `SOLAR_BACKEND_URL` | Next.js | `http://127.0.0.1:8000` | FastAPI URL reachable from the Next.js server. Set it before building and when starting Next.js if you use a different URL |

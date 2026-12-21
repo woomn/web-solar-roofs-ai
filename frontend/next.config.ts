@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
       { source: "/api/solar/analyses", destination: `${backendUrl}/analyses` },
       { source: "/api/solar/analyses/:id", destination: `${backendUrl}/analyses/:id` },
       { source: "/api/solar/analyses/:id/computed", destination: `${backendUrl}/analyses/:id/computed` },
+      { source: "/api/solar/analyses/:id/osm-filter", destination: `${backendUrl}/analyses/:id/osm-filter` },
     ];
   },
 };

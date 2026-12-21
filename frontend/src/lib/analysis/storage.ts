@@ -144,6 +144,14 @@ export function saveElectricityCosts(resultImage: string, month: number, costs: 
   updateComputed(resultImage, { electricity_costs: { ...readElectricityCosts(resultImage), [month]: costs } });
 }
 
+/** Runs the OSM building filter again for a stored analysis and replaces it in the history. */
+export async function rerunOsmFilter(id: string) {
+  const updated = await historyRequest<AnalysisRecord>(`/${encodeURIComponent(id)}/osm-filter`, { method: "POST" });
+  state.records = state.records.map((record) => record.id === id ? { ...updated, computed: { ...record.computed, ...updated.computed } } : record);
+  changed();
+  return updated;
+}
+
 export async function deleteAnalysis(id: string) {
   if (state.unsaved?.id === id) {
     state.unsaved = null;

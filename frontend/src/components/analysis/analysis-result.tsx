@@ -10,7 +10,7 @@ import ExportButtons from "@/components/ui/export-buttons";
 import ScoreHelp from "@/components/ui/score-help";
 import { formatNumber } from "@/lib/analysis/formatters";
 import { readAnalysis, useStorageReady } from "@/lib/analysis/storage";
-import { analysisView } from "@/lib/analysis/view";
+import { analysisView, notCountedSummary } from "@/lib/analysis/view";
 
 export default function AnalysisResult() {
   const id = useSearchParams().get("id");
@@ -68,12 +68,13 @@ export default function AnalysisResult() {
               <div><dt className="text-xs text-[var(--muted)]">พื้นที่ที่นับรวม</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.areaM2, 1)} <span className="text-sm font-medium">ตร.ม.</span></dd></div>
               <div><dt className="text-xs text-[var(--muted)]">กำลังติดตั้งโดยประมาณ</dt><dd className="text-lg font-bold tabular-nums">{formatNumber(totals.capacityKwp, 1)} <span className="text-sm font-medium">kWp</span></dd></div>
             </dl>
+            {notCountedSummary(view) && <p className="mt-2 text-xs text-[var(--muted)]">ไม่นับ: {notCountedSummary(view)}</p>}
             <ScoreHelp className="mt-2" />
           </div>
         )}
       </section>
 
-      <OsmFilterSummary result={result} />
+      <OsmFilterSummary result={result} recordId={record.id} />
 
       <DetectionImageViewer key={result.result_image} metadata={metadata} result={result} view={view} LocationTable={ReportLocationTable} showEnergy={count > 0} />
 

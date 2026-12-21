@@ -25,7 +25,7 @@ from rasterio.warp import transform_bounds
 from shapely.geometry import LineString, Polygon
 from shapely.ops import polygonize, unary_union
 
-from .config import OSM_FILTER_ENABLED, OSM_OVERLAP_THRESHOLD, OSM_TIMEOUT_SECONDS, OVERPASS_URL
+from .config import OSM_FILTER_ENABLED, OSM_OVERLAP_THRESHOLD, OSM_TIMEOUT_SECONDS, OVERPASS_URLS
 
 logger = logging.getLogger(__name__)
 
@@ -71,18 +71,24 @@ def _ssl_context():
 
 
 def fetch_overpass(bbox) -> dict:
+    """Ask each configured Overpass server in turn; raise OsmUnavailable if none answers."""
     body = urllib.parse.urlencode({"data": overpass_query(bbox)}).encode()
-    request = urllib.request.Request(OVERPASS_URL, data=body, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(request, timeout=OSM_TIMEOUT_SECONDS + 5, context=_ssl_context()) as response:
-            data = json.loads(response.read())
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
-        raise OsmUnavailable(str(error)) from error
-    # Overpass reports a timeout or memory limit in "remark" and returns partial data.
-    remark = str(data.get("remark") or "")
-    if "error" in remark.lower() or "runtime" in remark.lower():
-        raise OsmUnavailable(remark)
-    return data
+    failures = []
+    for url in OVERPASS_URLS:
+        request = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=OSM_TIMEOUT_SECONDS + 5, context=_ssl_context()) as response:
+                data = json.loads(response.read())
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+            failures.append(f"{url}: {error}")
+            continue
+        # Overpass reports a timeout, memory limit or database error in "remark" with partial data.
+        remark = str(data.get("remark") or "")
+        if "error" in remark.lower() or "runtime" in remark.lower():
+            failures.append(f"{url}: {remark}")
+            continue
+        return data
+    raise OsmUnavailable("; ".join(failures) or "no Overpass server configured")
 
 
 def _ring(points):

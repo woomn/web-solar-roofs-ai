@@ -50,7 +50,9 @@ export default function PvgisSeasonalChart({ view }: { view: AnalysisView }) {
 
       {estimate && <ProductionBars months={estimate.monthly} />}
       {pending && <p role="status" className="mt-3 text-sm text-[var(--muted)]">กำลังคำนวณผลรายบริเวณ {eligible.length - missing} / {eligible.length}</p>}
-      {!eligible.length && <p className="mt-3 text-sm text-[var(--muted)]">ไม่มีบริเวณที่มีพิกัดและกำลังติดตั้งเพียงพอสำหรับคำนวณ</p>}
+      {!eligible.length && <p className="mt-3 text-sm text-[var(--muted)]">{view.allLocations.some(({ osm_status }) => osm_status === "accepted")
+        ? "ไม่มีบริเวณที่มีพิกัดและกำลังติดตั้งเพียงพอสำหรับคำนวณ"
+        : "ยังไม่มีบริเวณที่ผ่านการคัดกรองด้วยขอบเขตอาคาร OSM จึงยังประเมินพลังงานไม่ได้"}</p>}
       {error && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <p role="alert" className="text-[var(--muted)]">{error}</p>
