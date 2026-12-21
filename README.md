@@ -46,7 +46,7 @@ After detection, each region is compared with building outlines from OpenStreetM
 | `SOLAR_MODEL_PATH` | FastAPI | `backend/best.pt` | Path to the segmentation checkpoint |
 | `SOLAR_DATABASE_URL` | FastAPI | none | PostgreSQL connection for analysis history, region details and computed values (`DATABASE_URL` also works) |
 | `SOLAR_OVERPASS_URL` | FastAPI | `https://overpass-api.de/api/interpreter` | Overpass API used to fetch OSM building outlines |
-| `SOLAR_OSM_TIMEOUT` | FastAPI | `30` | Seconds to wait for Overpass before regions are marked `needs_review` |
+| `SOLAR_OSM_TIMEOUT` | FastAPI | `20` | Seconds to wait for Overpass before regions are marked `needs_review` |
 | `SOLAR_OSM_FILTER` | FastAPI | `1` | Set to `0` to skip the OSM request; every region is then `needs_review` |
 | `SOLAR_SAMPLE_GEOTIFF` | FastAPI | `backend/sample.tif` | Optional sample. The Upload page shows a demo button when the file exists |
 | `SOLAR_BACKEND_URL` | Next.js | `http://127.0.0.1:8000` | FastAPI URL reachable from the Next.js server. Set it before building and when starting Next.js if you use a different URL |

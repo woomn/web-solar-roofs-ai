@@ -23,7 +23,7 @@ MAX_PREVIEW_SIZE = 2200
 # Building outlines from OpenStreetMap filter the detected regions (report scope 4.6-4.7).
 OSM_FILTER_ENABLED = os.environ.get("SOLAR_OSM_FILTER", "1") != "0"
 OVERPASS_URL = os.environ.get("SOLAR_OVERPASS_URL", "https://overpass-api.de/api/interpreter")
-OSM_TIMEOUT_SECONDS = float(os.environ.get("SOLAR_OSM_TIMEOUT", "30"))
+OSM_TIMEOUT_SECONDS = float(os.environ.get("SOLAR_OSM_TIMEOUT", "20"))
 # A region is accepted when at least this share of its mask lies on an OSM building.
 OSM_OVERLAP_THRESHOLD = 0.5
 

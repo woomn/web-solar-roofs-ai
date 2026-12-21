@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   // `next dev` blocks its client scripts for hosts other than localhost, which left every
   // button dead when the app was opened at http://127.0.0.1:3000 as the README suggests.
   allowedDevOrigins: ["127.0.0.1"],
+  experimental: {
+    // Detection of a large image plus the OpenStreetMap building lookup can take minutes, and the
+    // rewrite proxy otherwise drops the request after 30 seconds.
+    proxyTimeout: 10 * 60 * 1000,
+  },
   async rewrites() {
     return [
       { source: "/api/solar/requirements", destination: `${backendUrl}/requirements` },
