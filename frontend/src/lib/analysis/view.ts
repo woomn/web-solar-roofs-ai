@@ -11,8 +11,8 @@ export const regionStatusLabel: Record<RegionStatus, string> = {
   included: "นับรวม",
   excluded: "ตัดออก (ผู้ใช้)",
   "low-score": "ตัดออก (คะแนนต่ำ)",
-  "osm-rejected": "ไม่ผ่านการคัดกรอง OSM",
-  "osm-review": "รอตรวจทาน (OSM ตัดสินไม่ได้)",
+  "osm-rejected": "ไม่อยู่บนอาคารตามแผนที่ OSM",
+  "osm-review": "ยังตรวจกับแผนที่อาคาร OSM ไม่ได้",
 };
 
 export type AnalysisView = {
@@ -93,12 +93,12 @@ export function googleMapsUrl({ latitude, longitude }: DetectedLocation) {
     : `https://www.google.com/maps/search/?api=1&query=${latitude.toFixed(7)},${longitude.toFixed(7)}`;
 }
 
-/** Why regions are not counted, for example "รอตรวจทาน OSM 38 · คะแนนต่ำ 2", or "" when every region counts. */
+/** Why regions are not counted, for example "ยังตรวจกับแผนที่อาคารไม่ได้ 38 · คะแนนต่ำกว่า 25% 2", or "" when every region counts. */
 export function notCountedSummary({ statusCounts, settings }: AnalysisView) {
   return [
-    statusCounts["osm-rejected"] && `ไม่ผ่านการคัดกรอง OSM ${statusCounts["osm-rejected"]}`,
-    statusCounts["osm-review"] && `รอตรวจทานเพราะ OSM ตัดสินไม่ได้ ${statusCounts["osm-review"]}`,
-    statusCounts.excluded && `ผู้ใช้ตัดออก ${statusCounts.excluded}`,
+    statusCounts["osm-rejected"] && `ไม่อยู่บนอาคารตามแผนที่ OSM ${statusCounts["osm-rejected"]}`,
+    statusCounts["osm-review"] && `ยังตรวจกับแผนที่อาคารไม่ได้ ${statusCounts["osm-review"]}`,
+    statusCounts.excluded && `ตัดออกเอง ${statusCounts.excluded}`,
     statusCounts["low-score"] && `คะแนนต่ำกว่า ${settings.minConfidence}% ${statusCounts["low-score"]}`,
   ].filter(Boolean).join(" · ");
 }

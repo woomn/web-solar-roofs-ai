@@ -6,7 +6,7 @@ import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
 import InvestmentSummary from "@/components/analysis/investment-summary";
-import OsmFilterSummary from "@/components/analysis/osm-filter-summary";
+import OsmFilterSummary, { OsmPendingNotice } from "@/components/analysis/osm-filter-summary";
 import PvgisSeasonalChart from "@/components/analysis/pvgis-seasonal-chart";
 import ElectricitySavingsPanel from "@/components/report/electricity-savings-panel";
 import PrintReport from "@/components/report/print-report";
@@ -86,6 +86,7 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
               </div>
             ))}
           </dl>
+          <OsmPendingNotice result={result} recordId={record.id} />
           {detectedRegionCount > 0 && <ScoreHelp className="mt-3" />}
           {view.allLocations.length > detectedRegionCount && (
             <p className="mt-2 text-sm text-slate-600">ไม่นับ {view.allLocations.length - detectedRegionCount} บริเวณ ({notCountedSummary(view)}) <Link href={reviewHref} className="font-semibold text-[var(--accent)] underline underline-offset-2">แก้ไขการตรวจทาน</Link></p>
