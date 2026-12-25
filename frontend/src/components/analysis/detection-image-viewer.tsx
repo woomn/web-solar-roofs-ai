@@ -264,11 +264,11 @@ export default function DetectionImageViewer({
               <button type="button" onClick={() => setZoom((current) => boundedZoom(current * 1.5))} disabled={zoom === maxZoom} aria-label="ซูมเข้า" className="action action--secondary min-w-11">+</button>
             </div>
           </div>
-          <div className={locations.length > 0 ? "grid gap-4 lg:min-h-[24rem] lg:grid-cols-[minmax(0,1fr)_18rem]" : undefined}>
+          <div className={locations.length > 0 ? "grid gap-4 xl:min-h-[24rem] xl:grid-cols-[minmax(0,1fr)_18rem]" : undefined}>
             {imageError ? (
               <p role="status" className="rounded-xl bg-slate-100 p-4 text-slate-700">เปิดภาพไม่ได้ ข้อมูลสรุปและพิกัดยังอ่านได้ด้านล่าง</p>
             ) : (
-              <div id={viewerId} ref={viewport} tabIndex={0} role="region" aria-label="ภาพวิเคราะห์ เลื่อนเพื่อดูรายละเอียด" title="หมุนล้อเมาส์หรือบีบสองนิ้วเพื่อซูม" className="relative flex max-h-[calc(var(--viewer-height)+2px)] scroll-mt-4 overflow-auto rounded-xl bg-[var(--navy)] [touch-action:pan-x_pan-y] [--viewer-height:clamp(15rem,62vh,42rem)] lg:[--viewer-height:clamp(24rem,62vh,42rem)]">
+              <div id={viewerId} ref={viewport} tabIndex={0} role="region" aria-label="ภาพวิเคราะห์ เลื่อนเพื่อดูรายละเอียด" title="หมุนล้อเมาส์หรือบีบสองนิ้วเพื่อซูม" className="relative flex max-h-[calc(var(--viewer-height)+2px)] scroll-mt-4 overflow-auto rounded-xl bg-[var(--navy)] [touch-action:pan-x_pan-y] [--viewer-height:clamp(15rem,62vh,42rem)] xl:[--viewer-height:clamp(24rem,62vh,42rem)]">
                 <div ref={visual} className="relative m-auto shrink-0" style={{ width: `min(${zoom * 100}%, var(--viewer-height) * ${zoom * width / height})` }}>
                   <Image unoptimized loading="eager" src={showOriginal ? outputUrl(result.input_preview) : overlayUrl} width={width} height={height} alt={showOriginal ? "ภาพ GeoTIFF ก่อนตรวจจับ" : "ภาพแสดงขอบเขตที่โมเดลตรวจพบ"} onLoad={() => { if (!showOriginal) onResultImageStatus?.("ready"); }} onError={handleImageError} className="h-auto w-full" />
                   {!showOriginal && locations.length > 0 && (
@@ -320,7 +320,7 @@ export default function DetectionImageViewer({
             )}
             {locations.length > 0 && (
               <aside aria-label="รายการบริเวณที่ตรวจพบ" className="relative min-w-0 overflow-hidden rounded-xl border border-[var(--line)]">
-                <div className="flex flex-col lg:absolute lg:inset-0">
+                <div className="flex flex-col xl:absolute xl:inset-0">
                   <div className="shrink-0 space-y-2 border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-3">
                     <h3 className="font-semibold text-slate-900">ติ๊กออกถ้าไม่ใช่แผงโซลาร์</h3>
                     <label className="block text-sm text-slate-700">
@@ -336,7 +336,7 @@ export default function DetectionImageViewer({
                     )}
                     <ScoreHelp />
                   </div>
-                  <ul aria-label="บริเวณที่ตรวจพบ" className="max-h-72 min-h-0 divide-y divide-slate-100 overflow-y-auto p-1 lg:max-h-none lg:flex-1">
+                  <ul aria-label="บริเวณที่ตรวจพบ" className="max-h-72 min-h-0 divide-y divide-slate-100 overflow-y-auto p-1 sm:max-xl:grid sm:max-xl:grid-cols-2 sm:max-xl:gap-x-4 xl:max-h-none xl:flex-1">
                     {locations.map((item) => {
                       const status = view.status(item.region_id);
                       const locked = status === "low-score" || status === "osm-rejected" || status === "osm-review";
