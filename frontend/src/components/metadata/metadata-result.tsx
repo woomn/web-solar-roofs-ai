@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Notice from "@/components/ui/notice";
 import UIcon from "@/components/ui/uicon";
 import { runAnalysis } from "@/lib/analysis/api";
 import { formatNumber } from "@/lib/analysis/formatters";
@@ -83,16 +84,17 @@ export default function MetadataResult() {
             </div>
           ))}
         </dl>
-        {[...validation.errors, ...validation.warnings].length > 0 && (
-          <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
-            <ul className="list-disc space-y-1 pl-4">
-              {[...validation.errors, ...validation.warnings].map((message) => <li key={message}>{message}</li>)}
-            </ul>
-            {[...validation.errors, ...validation.warnings].some((message) => message.includes("GSD")) && (
-              <p className="mt-2 text-xs leading-5">GSD คือขนาดพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 เมตร/พิกเซล หมายถึง 1 พิกเซลกว้าง 30 ซม. ภาพที่ละเอียดกว่าที่โมเดลเคยเห็นตอนฝึกอาจทำให้แผงดูใหญ่ขึ้นและตรวจพบได้น้อยลง</p>
-            )}
-          </div>
-        )}
+        {validation.errors.map((message) => <Notice key={message} title={message} tone="error" />)}
+        {validation.warnings.map((message) => message.startsWith("GSD ต่ำกว่า") ? (
+          <Notice key={message} title="ภาพละเอียดกว่าช่วงที่แนะนำ">
+            <p>ตรวจจับได้ตามปกติ แต่อาจพบแผงน้อยลง ควรดูผลเทียบกับภาพ</p>
+            <details>
+              <summary className="w-fit cursor-pointer font-medium text-[var(--accent)]">เพราะอะไร</summary>
+              <p className="mt-1">{message}</p>
+              <p className="mt-1">GSD คือพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 คือกว้าง 30 ซม. ภาพที่ละเอียดกว่าตอนฝึกโมเดลทำให้แผงดูใหญ่กว่าที่โมเดลคุ้นเคย</p>
+            </details>
+          </Notice>
+        ) : <Notice key={message} title={message} />)}
         <div className="flex flex-wrap items-center gap-4">
           {validation.is_valid && (pending ? (
             <button type="button" onClick={detect} disabled={loading} className="action action--primary">
@@ -116,7 +118,11 @@ export default function MetadataResult() {
           </div>
         )}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-        {historyWarning && <p role="alert" className="text-sm text-amber-900">ผลล่าสุดพร้อมเปิดดูแล้ว แต่ยังไม่ถูกบันทึกในประวัติ: {historyWarning} <Link href="/analysis" className="font-semibold underline underline-offset-2">ดูผลตรวจจับ</Link></p>}
+        {historyWarning && (
+          <Notice role="alert" title="ผลพร้อมแล้ว แต่ยังไม่ถูกบันทึกในประวัติ">
+            <p>{historyWarning} <Link href="/analysis" className="font-semibold text-[var(--accent)] underline underline-offset-2">ดูผลตรวจจับ</Link></p>
+          </Notice>
+        )}
       </section>
       <details className="surface p-4 sm:p-6">
         <summary className="cursor-pointer font-semibold">รายละเอียด GeoTIFF</summary>

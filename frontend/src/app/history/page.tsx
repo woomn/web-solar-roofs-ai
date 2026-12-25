@@ -120,7 +120,14 @@ function HistoryFigures({ view }: { view: ReturnType<typeof analysisView> }) {
   const { production, totals, statusCounts, allLocations, legacy } = view;
   if (!legacy && allLocations.length === 0) return <p className="text-[var(--muted)]">ไม่พบแผงโซลาร์ในภาพนี้</p>;
   if (totals.count === 0 && statusCounts["osm-review"] > 0) {
-    return <p className="w-fit rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">โมเดลเจอ {formatNumber(allLocations.length, 0)} บริเวณ แต่ยังไม่ได้เทียบกับแผนที่อาคาร เปิดดูผลเพื่อลองอีกครั้ง</p>;
+    return (
+      <p className="flex items-center gap-2 text-[var(--muted)]">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--sun)] text-[var(--navy)]">
+          <UIcon name="triangle-warning" size={14} />
+        </span>
+        โมเดลเจอ {formatNumber(allLocations.length, 0)} บริเวณ รอเทียบกับแผนที่อาคาร กดดูผลเพื่อลองอีกครั้ง
+      </p>
+    );
   }
   const partial = production && production.count < totals.count ? ` (${production.count} จาก ${totals.count} บริเวณ)` : "";
   const figures = [

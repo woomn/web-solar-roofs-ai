@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Notice from "@/components/ui/notice";
 import { formatNumber } from "@/lib/analysis/formatters";
 import { rerunOsmFilter } from "@/lib/analysis/storage";
 import type { DetectionResult } from "@/lib/analysis/types";
@@ -42,7 +43,7 @@ export function OsmRetryButton({ recordId }: { recordId: string }) {
       <button type="button" onClick={retry} disabled={retrying} className="action action--primary">
         {retrying ? "กำลังเชื่อมต่อแผนที่อาคาร…" : "ลองเทียบกับแผนที่อาคารอีกครั้ง"}
       </button>
-      {retryError && <span role="status" className="text-sm text-amber-900">{retryError}</span>}
+      {retryError && <span role="status" className="text-sm font-medium text-[var(--ink)]">{retryError}</span>}
     </span>
   );
 }
@@ -70,7 +71,7 @@ export default function OsmFilterSummary({ result, recordId }: { result: Detecti
           {filter.attribution}
         </p>
       </div>
-      {!decided && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900" role="alert">{stateText[filter.state] ?? filter.message}</p>}
+      {!decided && counts.needs_review === 0 && <Notice role="alert" title={stateText[filter.state] ?? filter.message} />}
       {/* With regions waiting, the notice beside the totals carries the retry button. */}
       {osmRetryable(result, recordId) && counts.needs_review === 0 && <OsmRetryButton recordId={recordId!} />}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
@@ -99,13 +100,14 @@ export function OsmPendingNotice({ result, recordId }: { result: DetectionResult
   const waiting = result.region_counts?.needs_review ?? 0;
   if (!state || state === "applied" || state === "not_needed" || waiting === 0) return null;
   return (
-    <div role="alert" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950">
+    <Notice role="alert" title="ยังไม่ได้เทียบกับแผนที่อาคาร ตัวเลขจึงยังเป็น 0">
       <p>
-        <strong>ตัวเลขยังเป็น 0 เพราะยังตรวจกับแผนที่อาคารไม่ได้ ไม่ใช่ระบบเสีย</strong>
-        {" "}โมเดลเจอแล้ว {formatNumber(waiting, 0)} บริเวณ แต่จะนับรวมเมื่อยืนยันได้ว่าอยู่บนอาคาร
-        {state === "unavailable" ? " ตอนนี้เซิร์ฟเวอร์แผนที่ OpenStreetMap ไม่ตอบ" : ""}
+        โมเดลเจอแล้ว {formatNumber(waiting, 0)} บริเวณ จะนับรวมเมื่อยืนยันได้ว่าอยู่บนอาคาร{" "}
+        {state === "unavailable" ? "ตอนนี้เซิร์ฟเวอร์ OpenStreetMap ไม่ตอบ"
+          : state === "no_buildings" ? "แต่แผนที่ยังไม่มีอาคารในพื้นที่นี้"
+          : "แต่ปิดการเทียบกับแผนที่ไว้"}
       </p>
       {osmRetryable(result, recordId) && <OsmRetryButton recordId={recordId!} />}
-    </div>
+    </Notice>
   );
 }
