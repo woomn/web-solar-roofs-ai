@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import EnergyEstimatePanel from "@/components/analysis/energy-estimate-panel";
+import ScoreHelp from "@/components/ui/score-help";
 import { outputUrl } from "@/lib/analysis/api";
 import { formatNumber } from "@/lib/analysis/formatters";
 import { writeSettings } from "@/lib/analysis/settings";
@@ -43,12 +44,18 @@ export default function DetectionImageViewer({
   showEnergy,
   onResultImageStatus,
   view,
+  summary,
+  afterImage,
 }: {
   metadata: GeoTiffAnalysis;
   result: DetectionResult;
   LocationTable?: ComponentType<RegionControls & { view: AnalysisView }>;
   view: AnalysisView;
   showEnergy?: boolean;
+  /** Shown attached to the bottom of the image. */
+  summary?: ReactNode;
+  /** Shown between the image and the energy panel. */
+  afterImage?: ReactNode;
   onResultImageStatus?: (status: "ready" | "error") => void;
 }) {
   const [showOriginal, setShowOriginal] = useState(false);
@@ -212,9 +219,14 @@ export default function DetectionImageViewer({
     imageSection.current?.scrollIntoView({ block: "start", inline: "nearest" });
   }
 
-  const shownStatuses = new Set(locations.map(({ region_id }) => statusStyle[view.status(region_id)].label));
+  const regionCount = result.region_count ?? result.panel_count;
+  const statusTotals = new Map<string, number>();
+  for (const { region_id } of locations) {
+    const { label } = statusStyle[view.status(region_id)];
+    statusTotals.set(label, (statusTotals.get(label) ?? 0) + 1);
+  }
   const legend = [...new Map(Object.values(statusStyle).map((style) => [style.label, style])).values()]
-    .filter(({ label }) => shownStatuses.has(label));
+    .filter(({ label }) => statusTotals.has(label));
 
   function handleImageError() {
     setImageError(true);
@@ -223,147 +235,155 @@ export default function DetectionImageViewer({
 
   return (
     <>
-      <section ref={imageSection} className="surface scroll-mt-4 space-y-4 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">ตรวจทานภาพและตำแหน่ง</h2>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <button type="button" aria-pressed={showOriginal} onClick={() => { setShowOriginal(!showOriginal); setImageError(false); }} className="action action--secondary">
-              {showOriginal ? "แสดงผลตรวจจับ" : "ดูภาพต้นฉบับ"}
-            </button>
-            <button type="button" onClick={() => setZoom((current) => boundedZoom(current / 1.5))} disabled={zoom === 1} aria-label="ซูมออก" className="action action--secondary min-w-11">−</button>
-            <span className="min-w-8 self-center text-center font-semibold tabular-nums text-[var(--muted)]" aria-live="polite">{formatNumber(displayedZoom, displayedZoom % 1 === 0 ? 0 : 1)}×</span>
-            <button type="button" onClick={() => setZoom((current) => boundedZoom(current * 1.5))} disabled={zoom === maxZoom} aria-label="ซูมเข้า" className="action action--secondary min-w-11">+</button>
-          </div>
-        </div>
-        {!showOriginal && locations.length > 0 && !imageError && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
-            {legend.map(({ label, swatch }) => (
-              <span key={label} className="inline-flex items-center gap-2"><span className={`h-3 w-4 rounded-sm border-2 ${swatch}`} aria-hidden="true" />{label}</span>
-            ))}
-            {location && <span role="status" className="font-medium text-[var(--navy)]">เลือกบริเวณ #{location.region_id}</span>}
-            {location && selection?.fromOutsideImage && (
-              <button type="button" onClick={() => regionTrigger.current?.focus()} className="rounded font-medium text-[var(--accent)] underline underline-offset-4 focus-visible:outline-2">
-                กลับไปยังรายการ #{location.region_id}
+      <section ref={imageSection} className="surface scroll-mt-4 overflow-hidden">
+        <div className="space-y-3 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <h2 className="text-xl font-bold" aria-live="polite">{regionCount ? `โมเดลเจอ ${formatNumber(regionCount, 0)} บริเวณ` : "โมเดลไม่พบแผงโซลาร์ในภาพนี้"}</h2>
+              {!regionCount && <p className="w-full text-sm text-[var(--muted)]">ลองใช้ภาพที่เห็นแผงชัดกว่านี้ หรือตรวจว่าภาพครอบคลุมพื้นที่ที่ต้องการ</p>}
+              {!showOriginal && locations.length > 0 && !imageError && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-slate-700">
+                  {legend.map(({ label, swatch }) => (
+                    <span key={label} className="inline-flex items-center gap-2"><span className={`h-3 w-4 rounded-sm border-2 ${swatch}`} aria-hidden="true" />{label} <strong className="tabular-nums">{formatNumber(statusTotals.get(label) ?? 0, 0)}</strong></span>
+                  ))}
+                  {location && <span role="status" className="font-medium text-[var(--navy)]">เลือกบริเวณ #{location.region_id}</span>}
+                  {location && selection?.fromOutsideImage && (
+                    <button type="button" onClick={() => regionTrigger.current?.focus()} className="rounded font-medium text-[var(--accent)] underline underline-offset-4 focus-visible:outline-2">
+                      กลับไปยังรายการ #{location.region_id}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2 text-sm">
+              <button type="button" aria-pressed={showOriginal} onClick={() => { setShowOriginal(!showOriginal); setImageError(false); }} className="action action--secondary">
+                {showOriginal ? "แสดงผลตรวจจับ" : "ดูภาพต้นฉบับ"}
               </button>
+              <button type="button" onClick={() => setZoom((current) => boundedZoom(current / 1.5))} disabled={zoom === 1} aria-label="ซูมออก" className="action action--secondary min-w-11">−</button>
+              <span className="min-w-8 self-center text-center font-semibold tabular-nums text-[var(--muted)]" aria-live="polite">{formatNumber(displayedZoom, displayedZoom % 1 === 0 ? 0 : 1)}×</span>
+              <button type="button" onClick={() => setZoom((current) => boundedZoom(current * 1.5))} disabled={zoom === maxZoom} aria-label="ซูมเข้า" className="action action--secondary min-w-11">+</button>
+            </div>
+          </div>
+          <div className={locations.length > 0 ? "grid gap-4 lg:min-h-[24rem] lg:grid-cols-[minmax(0,1fr)_18rem]" : undefined}>
+            {imageError ? (
+              <p role="status" className="rounded-xl bg-slate-100 p-4 text-slate-700">เปิดภาพไม่ได้ ข้อมูลสรุปและพิกัดยังอ่านได้ด้านล่าง</p>
+            ) : (
+              <div id={viewerId} ref={viewport} tabIndex={0} role="region" aria-label="ภาพวิเคราะห์ เลื่อนเพื่อดูรายละเอียด" title="หมุนล้อเมาส์หรือบีบสองนิ้วเพื่อซูม" className="relative flex max-h-[calc(var(--viewer-height)+2px)] scroll-mt-4 overflow-auto rounded-xl bg-[var(--navy)] [touch-action:pan-x_pan-y] [--viewer-height:clamp(15rem,62vh,42rem)] lg:[--viewer-height:clamp(24rem,62vh,42rem)]">
+                <div ref={visual} className="relative m-auto shrink-0" style={{ width: `min(${zoom * 100}%, var(--viewer-height) * ${zoom * width / height})` }}>
+                  <Image unoptimized loading="eager" src={showOriginal ? outputUrl(result.input_preview) : overlayUrl} width={width} height={height} alt={showOriginal ? "ภาพ GeoTIFF ก่อนตรวจจับ" : "ภาพแสดงขอบเขตที่โมเดลตรวจพบ"} onLoad={() => { if (!showOriginal) onResultImageStatus?.("ready"); }} onError={handleImageError} className="h-auto w-full" />
+                  {!showOriginal && locations.length > 0 && (
+                    <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+                      {locations.map((item) => {
+                        const points = shapes[item.region_id];
+                        const box = item.bbox_pixel;
+                        const d = points && points.length >= 3 ? `M ${points.map(([x, y]) => `${x},${y}`).join(" L ")} Z`
+                          : box ? `M ${box[0]},${box[1]} H ${box[2]} V ${box[3]} H ${box[0]} Z` : null;
+                        if (!d) return null;
+                        const { stroke } = statusStyle[view.status(item.region_id)];
+                        return <path key={item.region_id} d={d} fill={stroke} fillOpacity="0.22" stroke={stroke} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
+                      })}
+                    </svg>
+                  )}
+                  {!showOriginal && location && (
+                    <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+                      {outline ? (
+                        <>
+                          <path d={outline} fill={shape ? "#9ff5e0" : "none"} fillOpacity="0.18" stroke="#082f2b" strokeWidth="4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                          <path d={outline} fill="none" stroke="#e2fff3" strokeWidth="2" strokeLinejoin="round" strokeDasharray={shape ? undefined : "5 4"} vectorEffect="non-scaling-stroke" />
+                        </>
+                      ) : (
+                        <circle cx={location.center_pixel.x} cy={location.center_pixel.y} r={Math.min(width, height) / 110} fill="#e2fff3" stroke="#082f2b" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                      )}
+                      {label && (
+                        <>
+                          <defs>
+                            <clipPath id={labelClipId}>
+                              <rect x={label[0]} y={label[1]} width={label[2] - label[0]} height={label[3] - label[1]} rx={(label[3] - label[1]) / 5} />
+                            </clipPath>
+                            <filter id={labelFilterId} x={label[0]} y={label[1]} width={label[2] - label[0]} height={label[3] - label[1]} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+                              {/* Map the dark badge to red and the light lettering to white. */}
+                              <feColorMatrix type="saturate" values="0" />
+                              <feComponentTransfer>
+                                <feFuncR type="table" tableValues=".66 .68 .73 .82 .93 1 1" />
+                                <feFuncG type="table" tableValues=".07 .11 .26 .50 .93 1 1" />
+                                <feFuncB type="table" tableValues=".10 .14 .28 .51 .93 1 1" />
+                              </feComponentTransfer>
+                            </filter>
+                          </defs>
+                          <image href={overlayUrl} width={width} height={height} preserveAspectRatio="none" filter={`url(#${labelFilterId})`} clipPath={`url(#${labelClipId})`} />
+                        </>
+                      )}
+                    </svg>
+                  )}
+                </div>
+              </div>
+            )}
+            {locations.length > 0 && (
+              <aside aria-label="รายการบริเวณที่ตรวจพบ" className="relative min-w-0 overflow-hidden rounded-xl border border-[var(--line)]">
+                <div className="flex flex-col lg:absolute lg:inset-0">
+                  <div className="shrink-0 space-y-2 border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-3">
+                    <h3 className="font-semibold text-slate-900">ติ๊กออกถ้าไม่ใช่แผงโซลาร์</h3>
+                    <label className="block text-sm text-slate-700">
+                      ไม่นับคะแนนต่ำกว่า <span className="tabular-nums font-semibold">{view.settings.minConfidence}%</span>
+                      <input type="range" min={0} max={95} step={5} value={view.settings.minConfidence}
+                        onChange={(event) => writeSettings({ ...view.settings, minConfidence: event.currentTarget.valueAsNumber })}
+                        className="mt-1 block w-full accent-[var(--accent)]" />
+                    </label>
+                    {view.excludedIds.length > 0 && (
+                      <button type="button" onClick={() => writeExcluded(result.result_image, [])} className="text-xs font-semibold text-[var(--accent)] underline underline-offset-2">
+                        นับกลับทั้งหมด ({view.excludedIds.length} บริเวณที่ตัดออกเอง)
+                      </button>
+                    )}
+                    <ScoreHelp />
+                  </div>
+                  <ul aria-label="บริเวณที่ตรวจพบ" className="max-h-72 min-h-0 divide-y divide-slate-100 overflow-y-auto p-1 lg:max-h-none lg:flex-1">
+                    {locations.map((item) => {
+                      const status = view.status(item.region_id);
+                      const locked = status === "low-score" || status === "osm-rejected" || status === "osm-review";
+                      return (
+                        <li key={item.region_id} className={`flex items-center gap-1 ${status === "included" ? "" : "opacity-60"}`}>
+                          <input
+                            type="checkbox"
+                            checked={status === "included" || status === "low-score"}
+                            disabled={locked}
+                            onChange={(event) => writeExcluded(result.result_image, event.currentTarget.checked
+                              ? view.excludedIds.filter((id) => id !== item.region_id)
+                              : [...view.excludedIds, item.region_id])}
+                            aria-label={`นับบริเวณ #${item.region_id} เป็นแผงโซลาร์`}
+                            title={locked ? regionStatusLabel[status] : "นับเป็นแผงโซลาร์"}
+                            className="ml-2 size-4 shrink-0 accent-[var(--accent)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={(event) => selectRegion(item.region_id, event.currentTarget)}
+                            aria-controls={viewerId}
+                            aria-pressed={item.region_id === selection?.id}
+                            className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-slate-800 hover:bg-[var(--canvas)] focus-visible:outline-offset-[-2px] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--navy)]"
+                          >
+                            <span className="min-w-0">
+                              <span className={`font-semibold ${status === "included" ? "" : "line-through"}`}>บริเวณ #{item.region_id}</span>
+                              <span className="block text-xs text-slate-600">
+                                {formatNumber(item.area_m2, 1)} ตร.ม. · {osmText(item)}{status === "excluded" ? " · ตัดออก" : status === "low-score" ? " · คะแนนต่ำ" : ""}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-sm font-semibold tabular-nums" aria-label={`คะแนนโมเดล ${formatNumber(item.confidence, 0)}%`}>{formatNumber(item.confidence, 0)}%</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </aside>
             )}
           </div>
-        )}
-        {!imageError && <p className="text-xs text-[var(--muted)]">หมุนล้อเมาส์หรือบีบสองนิ้วบนภาพเพื่อซูม</p>}
-        <div className={locations.length > 0 ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]" : undefined}>
-          {imageError ? (
-            <p role="status" className="rounded-xl bg-slate-100 p-4 text-slate-700">เปิดภาพไม่ได้ ข้อมูลสรุปและพิกัดยังอ่านได้ด้านล่าง</p>
-          ) : (
-            <div id={viewerId} ref={viewport} tabIndex={0} role="region" aria-label="ภาพวิเคราะห์ เลื่อนเพื่อดูรายละเอียด" className="relative max-h-[calc(var(--viewer-height)+2px)] scroll-mt-4 overflow-auto rounded-xl border border-[var(--line)] bg-[var(--canvas)] [touch-action:pan-x_pan-y] [--viewer-height:clamp(15rem,58vh,39rem)]">
-              <div ref={visual} className="relative mx-auto" style={{ width: `min(${zoom * 100}%, var(--viewer-height) * ${zoom * width / height})` }}>
-                <Image unoptimized loading="eager" src={showOriginal ? outputUrl(result.input_preview) : overlayUrl} width={width} height={height} alt={showOriginal ? "ภาพ GeoTIFF ก่อนตรวจจับ" : "ภาพแสดงขอบเขตที่โมเดลตรวจพบ"} onLoad={() => { if (!showOriginal) onResultImageStatus?.("ready"); }} onError={handleImageError} className="h-auto w-full" />
-                {!showOriginal && locations.length > 0 && (
-                  <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-                    {locations.map((item) => {
-                      const points = shapes[item.region_id];
-                      const box = item.bbox_pixel;
-                      const d = points && points.length >= 3 ? `M ${points.map(([x, y]) => `${x},${y}`).join(" L ")} Z`
-                        : box ? `M ${box[0]},${box[1]} H ${box[2]} V ${box[3]} H ${box[0]} Z` : null;
-                      if (!d) return null;
-                      const { stroke } = statusStyle[view.status(item.region_id)];
-                      return <path key={item.region_id} d={d} fill={stroke} fillOpacity="0.22" stroke={stroke} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
-                    })}
-                  </svg>
-                )}
-                {!showOriginal && location && (
-                  <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-                    {outline ? (
-                      <>
-                        <path d={outline} fill={shape ? "#9ff5e0" : "none"} fillOpacity="0.18" stroke="#082f2b" strokeWidth="4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                        <path d={outline} fill="none" stroke="#e2fff3" strokeWidth="2" strokeLinejoin="round" strokeDasharray={shape ? undefined : "5 4"} vectorEffect="non-scaling-stroke" />
-                      </>
-                    ) : (
-                      <circle cx={location.center_pixel.x} cy={location.center_pixel.y} r={Math.min(width, height) / 110} fill="#e2fff3" stroke="#082f2b" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                    )}
-                    {label && (
-                      <>
-                        <defs>
-                          <clipPath id={labelClipId}>
-                            <rect x={label[0]} y={label[1]} width={label[2] - label[0]} height={label[3] - label[1]} rx={(label[3] - label[1]) / 5} />
-                          </clipPath>
-                          <filter id={labelFilterId} x={label[0]} y={label[1]} width={label[2] - label[0]} height={label[3] - label[1]} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
-                            {/* Map the dark badge to red and the light lettering to white. */}
-                            <feColorMatrix type="saturate" values="0" />
-                            <feComponentTransfer>
-                              <feFuncR type="table" tableValues=".66 .68 .73 .82 .93 1 1" />
-                              <feFuncG type="table" tableValues=".07 .11 .26 .50 .93 1 1" />
-                              <feFuncB type="table" tableValues=".10 .14 .28 .51 .93 1 1" />
-                            </feComponentTransfer>
-                          </filter>
-                        </defs>
-                        <image href={overlayUrl} width={width} height={height} preserveAspectRatio="none" filter={`url(#${labelFilterId})`} clipPath={`url(#${labelClipId})`} />
-                      </>
-                    )}
-                  </svg>
-                )}
-              </div>
-            </div>
-          )}
-          {locations.length > 0 && (
-            <aside aria-label="รายการบริเวณที่ตรวจพบ" className="min-w-0 overflow-hidden rounded-xl border border-[var(--line)]">
-              <div className="space-y-2 border-b border-[var(--line)] bg-[var(--canvas)] px-4 py-3">
-                <h3 className="text-sm font-semibold text-slate-900">นับรวม {formatNumber(view.included.length, 0)} จาก {formatNumber(locations.length, 0)} บริเวณ</h3>
-                <p className="text-xs leading-5 text-slate-600">กดชื่อเพื่อดูบนภาพ · นับรวมเฉพาะบริเวณที่อยู่บนอาคารตามแผนที่ OSM · เอาเครื่องหมายถูกออกถ้าไม่ใช่แผงโซลาร์</p>
-                <label className="block text-xs font-medium text-slate-700">
-                  ไม่นับบริเวณที่คะแนนต่ำกว่า <span className="tabular-nums font-semibold">{view.settings.minConfidence}%</span>
-                  <input type="range" min={0} max={95} step={5} value={view.settings.minConfidence}
-                    onChange={(event) => writeSettings({ ...view.settings, minConfidence: event.currentTarget.valueAsNumber })}
-                    className="mt-1 block w-full accent-[var(--accent)]" />
-                </label>
-                {view.excludedIds.length > 0 && (
-                  <button type="button" onClick={() => writeExcluded(result.result_image, [])} className="text-xs font-semibold text-[var(--accent)] underline underline-offset-2">
-                    นับกลับทั้งหมด ({view.excludedIds.length} บริเวณที่ตัดออกเอง)
-                  </button>
-                )}
-              </div>
-              <ul aria-label="บริเวณที่ตรวจพบ" className="max-h-64 divide-y divide-slate-100 overflow-y-auto p-1 xl:max-h-[min(55vh,32rem)]">
-                {locations.map((item) => {
-                  const status = view.status(item.region_id);
-                  const locked = status === "low-score" || status === "osm-rejected" || status === "osm-review";
-                  return (
-                    <li key={item.region_id} className={`flex items-center gap-1 ${status === "included" ? "" : "opacity-60"}`}>
-                      <input
-                        type="checkbox"
-                        checked={status === "included" || status === "low-score"}
-                        disabled={locked}
-                        onChange={(event) => writeExcluded(result.result_image, event.currentTarget.checked
-                          ? view.excludedIds.filter((id) => id !== item.region_id)
-                          : [...view.excludedIds, item.region_id])}
-                        aria-label={`นับบริเวณ #${item.region_id} เป็นแผงโซลาร์`}
-                        title={locked ? regionStatusLabel[status] : "นับเป็นแผงโซลาร์"}
-                        className="ml-2 size-4 shrink-0 accent-[var(--accent)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={(event) => selectRegion(item.region_id, event.currentTarget)}
-                        aria-controls={viewerId}
-                        aria-pressed={item.region_id === selection?.id}
-                        className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-800 hover:bg-[var(--canvas)] focus-visible:outline-offset-[-2px] aria-pressed:bg-[var(--wash)] aria-pressed:text-[var(--navy)]"
-                      >
-                        <span className="min-w-0">
-                          <span className={`font-semibold ${status === "included" ? "" : "line-through"}`}>บริเวณ #{item.region_id}</span>
-                          <span className="block text-xs text-slate-600">
-                            {formatNumber(item.area_m2, 1)} ตร.ม. · {osmText(item)}{status === "excluded" ? " · ตัดออก" : status === "low-score" ? " · คะแนนต่ำ" : ""}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-xs font-medium" aria-label={`คะแนนโมเดล ${formatNumber(item.confidence, 0)}%`}>{formatNumber(item.confidence, 0)}%</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </aside>
+          {location && location.latitude !== null && location.longitude !== null && (
+            <p className="text-sm text-slate-600">พิกัดบริเวณ #{location.region_id} <span className="font-medium tabular-nums">{formatNumber(location.latitude, 6)}, {formatNumber(location.longitude, 6)}</span>
+              {" · "}<a href={googleMapsUrl(location) ?? undefined} target="_blank" rel="noreferrer" className="font-semibold text-[var(--accent)] underline underline-offset-2">เปิดใน Google Maps</a></p>
           )}
         </div>
-        {location && location.latitude !== null && location.longitude !== null && (
-          <p className="text-sm text-slate-600">พิกัดบริเวณ #{location.region_id} <span className="font-medium tabular-nums">{formatNumber(location.latitude, 6)}, {formatNumber(location.longitude, 6)}</span>
-            {" · "}<a href={googleMapsUrl(location) ?? undefined} target="_blank" rel="noreferrer" className="font-semibold text-[var(--accent)] underline underline-offset-2">เปิดใน Google Maps</a></p>
-        )}
+        {summary}
       </section>
+      {afterImage}
       {showEnergy && <EnergyEstimatePanel view={view} locations={locations} selectedId={selection?.id ?? null} viewerId={viewerId} selectRegion={selectRegion} />}
       {LocationTable && <LocationTable view={view} locations={locations} selectedId={selection?.id ?? null} viewerId={viewerId} selectRegion={selectRegion} />}
     </>
@@ -373,7 +393,7 @@ export default function DetectionImageViewer({
 function osmText({ osm_status, building_overlap_ratio }: DetectedLocation) {
   const overlap = building_overlap_ratio === null || building_overlap_ratio === undefined
     ? "" : ` ${formatNumber(building_overlap_ratio * 100, 0)}%`;
-  if (osm_status === "accepted") return `อยู่บนอาคาร${overlap}`;
+  if (osm_status === "accepted") return `บนอาคาร${overlap}`;
   if (osm_status === "rejected") return `ไม่อยู่บนอาคาร${overlap}`;
-  return "ยังตรวจกับแผนที่ไม่ได้";
+  return "ยังตรวจไม่ได้";
 }

@@ -1,6 +1,6 @@
 import UIcon from "@/components/ui/uicon";
 import type { RegionControls } from "@/components/analysis/detection-image-viewer";
-import { formatNumber } from "@/lib/analysis/formatters";
+import { formatKwh } from "@/lib/analysis/formatters";
 import type { PvgisResults } from "@/lib/analysis/pvgis";
 
 export default function MonthlyEnergyRegions({ estimates, locations, selectedId, viewerId, selectRegion }: RegionControls & {
@@ -34,7 +34,7 @@ export default function MonthlyEnergyRegions({ estimates, locations, selectedId,
               <span className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--accent)]">
                 <UIcon name="marker" /> บริเวณ #{id}
               </span>
-              <span className="text-right font-semibold tabular-nums">{formatNumber(kwh)} kWh/ปี</span>
+              <span className="text-right font-semibold tabular-nums">{formatKwh(kwh)} kWh/ปี</span>
               <span aria-hidden="true" className="col-span-2 h-1.5 overflow-hidden rounded-full bg-[var(--line)]">
                 <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${100 * (kwh / scale)}%` }} />
               </span>

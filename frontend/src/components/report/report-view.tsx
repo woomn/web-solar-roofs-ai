@@ -6,6 +6,7 @@ import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
 import InvestmentSummary from "@/components/analysis/investment-summary";
+import KeyFigures from "@/components/analysis/key-figures";
 import OsmFilterSummary, { OsmPendingNotice } from "@/components/analysis/osm-filter-summary";
 import PvgisSeasonalChart from "@/components/analysis/pvgis-seasonal-chart";
 import ElectricitySavingsPanel from "@/components/report/electricity-savings-panel";
@@ -14,7 +15,7 @@ import DetailPanel from "@/components/ui/detail-panel";
 import ExportButtons from "@/components/ui/export-buttons";
 import ScoreHelp from "@/components/ui/score-help";
 import { outputUrl } from "@/lib/analysis/api";
-import { formatAnalysisDate, formatKwh, formatNumber } from "@/lib/analysis/formatters";
+import { formatAnalysisDate, formatNumber } from "@/lib/analysis/formatters";
 import type { AnalysisRecord } from "@/lib/analysis/types";
 import { analysisView, notCountedSummary } from "@/lib/analysis/view";
 
@@ -41,7 +42,8 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
       />
 
       <div className="no-print workspace space-y-5 sm:space-y-6">
-        <header className="surface p-4 sm:p-6">
+        <header className="surface overflow-hidden">
+          <div className="p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <h1 className="page-heading">รายงานผลตรวจจับแผงโซลาร์เซลล์</h1>
@@ -73,25 +75,14 @@ export default function ReportView({ record }: { record: AnalysisRecord }) {
               </p>}
             </div>
           </div>
-          <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 sm:grid-cols-4">
-            {[
-              ["บริเวณที่นับรวม", view.legacy ? formatNumber(detectedRegionCount, 0) : `${formatNumber(detectedRegionCount, 0)} / ${formatNumber(view.allLocations.length, 0)}`],
-              ["คะแนนโมเดลเฉลี่ย", totals.averageConfidence === null ? "—" : `${formatNumber(totals.averageConfidence, 0)}%`],
-              ["พื้นที่ที่นับรวม", `${formatNumber(totals.areaM2, 1)} ตร.ม.`],
-              ["พลังงานโดยประมาณต่อปี", production ? `${formatKwh(production.yearlyKwh)} kWh` : "—"],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-sm text-slate-600">{label}</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums text-slate-950">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <OsmPendingNotice result={result} recordId={record.id} />
+          <div className="mt-4 empty:hidden"><OsmPendingNotice result={result} recordId={record.id} /></div>
           {detectedRegionCount > 0 && <ScoreHelp className="mt-3" />}
           {view.allLocations.length > detectedRegionCount && (
             <p className="mt-2 text-sm text-slate-600">ไม่นับ {view.allLocations.length - detectedRegionCount} บริเวณ ({notCountedSummary(view)}) <Link href={reviewHref} className="font-semibold text-[var(--accent)] underline underline-offset-2">แก้ไขการตรวจทาน</Link></p>
           )}
           {detectedRegionCount === 0 && <p className="mt-3 text-sm text-slate-600">ไม่มีบริเวณที่นับรวมในรายงานนี้</p>}
+          </div>
+          <KeyFigures view={view} />
         </header>
 
         <OsmFilterSummary result={record.detection} recordId={record.id} />
