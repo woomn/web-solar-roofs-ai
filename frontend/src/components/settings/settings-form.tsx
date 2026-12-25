@@ -89,13 +89,14 @@ function Form({ current, status, setStatus }: { current: AnalysisSettings; statu
   return (
     <form onSubmit={save} className="space-y-4">
       {groups.map((group) => (
-        <fieldset key={group.title} className="surface min-w-0 space-y-4 p-4 sm:p-6">
+        <fieldset key={group.title} className="surface min-w-0 p-4 sm:p-6">
           <legend className="sr-only">{group.title}</legend>
+          <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
           <div>
-            <h2 className="text-lg font-semibold">{group.title}</h2>
+            <h2 className="text-lg font-bold">{group.title}</h2>
             <p className="mt-1 text-sm text-[var(--muted)]">{group.description}</p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
             {group.fields.map(field)}
             {group.title === "ระบบแผงโซลาร์" && (
               <div className="grid content-start gap-2 text-sm font-medium">
@@ -111,6 +112,7 @@ function Form({ current, status, setStatus }: { current: AnalysisSettings; statu
                 {tiltMode === "fixed" && field({ key: "tilt", label: "มุมเอียงจากแนวราบ", unit: "องศา", hint: "หลังคาบ้านในไทยมักเอียง 15–30°" })}
               </div>
             )}
+          </div>
           </div>
         </fieldset>
       ))}

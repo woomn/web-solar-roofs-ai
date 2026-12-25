@@ -7,7 +7,7 @@ export default function MetadataPage() {
       <WorkflowSteps current={2} />
       <header>
         <h1 className="page-heading">ตรวจข้อมูลภาพ</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-7 text-[var(--muted)] sm:text-base">ดูว่าไฟล์พร้อมสำหรับการตรวจจับและตรวจสอบคำเตือนก่อนเริ่ม</p>
+        <p className="mt-1 text-[var(--muted)]">ดูว่าภาพพร้อมก่อนเริ่มตรวจจับ</p>
       </header>
       <MetadataResult />
     </div>

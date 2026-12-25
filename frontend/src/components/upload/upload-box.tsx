@@ -98,18 +98,18 @@ export default function UploadBox() {
           <Link href="/metadata" className="action action--secondary">ทำงานต่อ <UIcon name="arrow-right" /></Link>
         </div>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.43fr)]">
-        <section aria-label="อัปโหลดไฟล์ GeoTIFF" className="surface p-4 sm:p-6">
-          <div {...getRootProps()} className={`rounded-xl border-2 border-dashed px-4 py-8 text-center transition sm:px-6 sm:py-11 ${isDragActive ? "border-[var(--accent)] bg-[var(--wash)]" : "border-[var(--line)] bg-[var(--canvas)]"}`}>
-            <div className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-white text-[var(--accent)] shadow-sm">
-              {file ? <UIcon name="check-circle" size={24} /> : <UIcon name="cloud-upload" size={24} />}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section aria-label="อัปโหลดไฟล์ GeoTIFF" className="surface flex flex-col p-4 sm:p-6">
+          <div {...getRootProps()} className={`flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-10 text-center transition sm:px-6 sm:py-16 ${isDragActive ? "border-[var(--accent)] bg-[var(--wash)]" : "border-[var(--line)] bg-[var(--canvas)]"}`}>
+            <div className="mb-4 grid size-16 place-items-center rounded-full bg-[var(--navy)] text-[var(--sun)]">
+              {file ? <UIcon name="check-circle" size={30} /> : <UIcon name="cloud-upload" size={30} />}
             </div>
-            <p className="break-all text-base font-bold text-[var(--ink)] sm:text-lg">{file ? file.name : "ลากไฟล์ GeoTIFF มาวางที่นี่"}</p>
-            <p className="mt-1 text-sm text-[var(--muted)]">
+            <p className="break-all text-xl font-bold text-[var(--ink)] sm:text-2xl">{file ? file.name : "ลากไฟล์ GeoTIFF มาวางที่นี่"}</p>
+            <p className="mt-1 text-[var(--muted)]">
               {file ? `${formatNumber(file.size / 1024 / 1024, 2)} MB` : "รองรับ .tif และ .tiff ครั้งละหนึ่งไฟล์"}
             </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <label className={`action action--secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)] ${loading ? "cursor-not-allowed opacity-50" : ""}`}>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <label className={`action ${file ? "action--secondary" : "action--primary"} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)] ${loading ? "cursor-not-allowed opacity-50" : ""}`}>
                 {file ? "เลือกไฟล์อื่น" : "เลือกไฟล์ GeoTIFF"}
                 <input {...getInputProps({ style: undefined, className: "sr-only", disabled: Boolean(loading), "aria-describedby": "file-requirements" })} />
               </label>
@@ -118,18 +118,24 @@ export default function UploadBox() {
                   <UIcon name="cross-small" />
                 </button>
               )}
+              {!file && requirements?.sample_available && (
+                <button type="button" onClick={() => loadMetadata("sample")} disabled={Boolean(loading)} className="action action--secondary">
+                  <UIcon name="picture" />
+                  {loading === "sample" ? "กำลังเปิดภาพตัวอย่าง…" : "ลองด้วยภาพตัวอย่าง"}
+                </button>
+              )}
             </div>
           </div>
           {error && <p role="alert" className="mt-4 whitespace-pre-line rounded-xl bg-red-50 p-3 text-sm leading-6 font-medium text-red-900">{error}</p>}
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={!file || Boolean(loading)} className="action action--primary">
+          {(file || loading) && <div className="mt-4 flex flex-wrap items-center gap-3">
+            {file && <button type="submit" disabled={Boolean(loading)} className="action action--primary">
               {loading === "upload" ? <UIcon name="spinner" className="motion-safe:animate-spin" /> : <UIcon name="arrow-right" />}
               {loading === "upload" ? "กำลังตรวจไฟล์…" : "ตรวจข้อมูลภาพ"}
-            </button>
+            </button>}
             {loading && <span role="status" className="text-sm text-[var(--muted)]">
               {progress !== null && progress < 1 ? `กำลังอัปโหลด ${Math.round(progress * 100)}%` : "กำลังตรวจข้อมูลภาพ กรุณารอ"}
             </span>}
-          </div>
+          </div>}
           {loading === "upload" && progress !== null && (
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--line)]" role="progressbar" aria-label="ความคืบหน้าการอัปโหลด" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
               <div className="h-full rounded-full bg-[var(--accent)] transition-[width]" style={{ width: `${progress * 100}%` }} />
@@ -137,28 +143,28 @@ export default function UploadBox() {
           )}
         </section>
 
-        <aside className="surface space-y-5 p-4 sm:p-5">
+        <aside className="surface p-4 sm:p-6">
           <div id="file-requirements">
-            <h2 className="font-bold text-[var(--ink)]">ไฟล์ที่รองรับ</h2>
+            <h2 className="text-lg font-bold text-[var(--ink)]">ไฟล์ที่รองรับ</h2>
             {requirements ? (
-              <dl className="mt-3 space-y-3 text-sm">
-                <div><dt className="font-semibold text-[var(--ink)]">ขนาดภาพ</dt><dd className="text-[var(--muted)]">{formatNumber(requirements.min_size, 0)}–{formatNumber(requirements.max_size, 0)} พิกเซลต่อด้าน</dd></div>
-                <div><dt className="font-semibold text-[var(--ink)]">สีและระบบพิกัด</dt><dd className="text-[var(--muted)]">อย่างน้อย {requirements.min_bands} แถบสำหรับ RGB และระบบพิกัดแบบฉาย เช่น UTM</dd></div>
-                <div><dt className="font-semibold text-[var(--ink)]">ความละเอียด (GSD)</dt><dd className="text-[var(--muted)]">ไม่เกิน {requirements.max_gsd} เมตร/พิกเซล ค่าต่ำกว่า {requirements.recommended_min_gsd} ใช้ได้พร้อมคำเตือน</dd>
-                  <dd className="mt-1 text-xs leading-5 text-[var(--muted)]">GSD คือขนาดพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 หมายถึง 1 พิกเซลกว้าง 30 ซม. ค่ายิ่งน้อยภาพยิ่งละเอียด</dd></div>
-              </dl>
+              <>
+                <dl className="mt-3 divide-y divide-[var(--line)]">
+                  {[
+                    ["ขนาดภาพ", `${formatNumber(requirements.min_size, 0)}–${formatNumber(requirements.max_size, 0)} พิกเซลต่อด้าน`],
+                    ["สี", `RGB อย่างน้อย ${requirements.min_bands} แถบ`],
+                    ["ระบบพิกัด", "แบบฉาย เช่น UTM"],
+                    ["ความละเอียด (GSD)", `ไม่เกิน ${requirements.max_gsd} เมตร/พิกเซล`],
+                  ].map(([label, value]) => (
+                    <div key={label} className="py-2.5"><dt className="text-sm text-[var(--muted)]">{label}</dt><dd className="font-semibold text-[var(--ink)]">{value}</dd></div>
+                  ))}
+                </dl>
+                <details className="mt-2 text-sm text-[var(--muted)]">
+                  <summary className="w-fit cursor-pointer font-medium text-[var(--accent)]">GSD คืออะไร</summary>
+                  <p className="mt-1">พื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 คือกว้าง 30 ซม. ค่ายิ่งน้อยภาพยิ่งละเอียด ค่าต่ำกว่า {requirements.recommended_min_gsd} ใช้ได้แต่จะมีคำเตือน</p>
+                </details>
+              </>
             ) : <p className="mt-2 text-sm leading-6 text-[var(--muted)]">ระบบตรวจขนาดภาพ ระบบพิกัด และความละเอียดหลังส่งไฟล์</p>}
           </div>
-          {requirements?.sample_available && (
-            <div className="border-t border-[var(--line)] pt-4">
-              <h2 className="font-bold text-[var(--ink)]">ยังไม่มีไฟล์?</h2>
-              <p className="mt-1 text-sm leading-6 text-[var(--muted)]">ใช้ภาพที่เตรียมไว้เพื่อทดลองขั้นตอนทั้งหมด</p>
-              <button type="button" onClick={() => loadMetadata("sample")} disabled={Boolean(loading)} className="action action--secondary mt-3 w-full">
-                <UIcon name="picture" />
-                {loading === "sample" ? "กำลังเปิดภาพตัวอย่าง…" : "ลองด้วยภาพตัวอย่าง"}
-              </button>
-            </div>
-          )}
         </aside>
       </div>
     </form>
