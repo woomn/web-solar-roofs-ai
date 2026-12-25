@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Notice from "@/components/ui/notice";
 import UIcon from "@/components/ui/uicon";
 import { runAnalysis } from "@/lib/analysis/api";
 import { formatNumber } from "@/lib/analysis/formatters";
@@ -60,27 +61,40 @@ export default function MetadataResult() {
   const tileCount = tilesAcross(metadata.width) * tilesAcross(metadata.height);
   return (
     <div className="space-y-4" aria-busy={loading}>
-      <section className="surface space-y-4 p-4 sm:p-6">
+      <section className="surface space-y-5 p-4 sm:p-6">
         <div className="flex items-start gap-3">
-          <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${validation.is_valid ? "bg-[var(--wash)] text-[var(--accent)]" : "bg-red-50 text-red-800"}`}>
+          <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${validation.is_valid ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>
             {validation.is_valid ? <UIcon name="check-circle" size={24} /> : <UIcon name="triangle-warning" size={24} />}
           </span>
           <div className="min-w-0">
             <h2 className="text-xl font-bold">{validation.is_valid ? "ไฟล์ผ่านการตรวจสอบ" : "ไฟล์ไม่ผ่านการตรวจสอบ"}</h2>
-            <p className="mt-1 break-all text-sm font-medium text-[var(--ink)]">{data.filename}</p>
-            <p className="text-sm text-[var(--muted)]">{metadata.width} × {metadata.height} px · {formatNumber(data.file_size_mb)} MB</p>
+            <p className="break-all text-[var(--muted)]">{data.filename}</p>
           </div>
         </div>
-        {[...validation.errors, ...validation.warnings].length > 0 && (
-          <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
-            <ul className="list-disc space-y-1 pl-4">
-              {[...validation.errors, ...validation.warnings].map((message) => <li key={message}>{message}</li>)}
-            </ul>
-            {[...validation.errors, ...validation.warnings].some((message) => message.includes("GSD")) && (
-              <p className="mt-2 text-xs leading-5">GSD คือขนาดพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 เมตร/พิกเซล หมายถึง 1 พิกเซลกว้าง 30 ซม. ภาพที่ละเอียดกว่าที่โมเดลเคยเห็นตอนฝึกอาจทำให้แผงดูใหญ่ขึ้นและตรวจพบได้น้อยลง</p>
-            )}
-          </div>
-        )}
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-[var(--line)] py-4 lg:grid-cols-4">
+          {[
+            ["ขนาดภาพ", `${formatNumber(metadata.width, 0)} × ${formatNumber(metadata.height, 0)}`, "px"],
+            ["ความละเอียด (GSD)", formatNumber(metadata.gsd_x, 2), "ม./พิกเซล"],
+            ["พื้นที่ในภาพ", metadata.image_area_m2 === undefined ? "—" : formatNumber(metadata.image_area_m2, 0), "ตร.ม."],
+            ["ขนาดไฟล์", formatNumber(data.file_size_mb, 1), "MB"],
+          ].map(([label, value, unit]) => (
+            <div key={label}>
+              <dt className="text-sm text-[var(--muted)]">{label}</dt>
+              <dd className="text-xl font-bold tabular-nums text-[var(--ink)] sm:text-2xl">{value} <span className="text-base font-medium">{unit}</span></dd>
+            </div>
+          ))}
+        </dl>
+        {validation.errors.map((message) => <Notice key={message} title={message} tone="error" />)}
+        {validation.warnings.map((message) => message.startsWith("GSD ต่ำกว่า") ? (
+          <Notice key={message} title="ภาพละเอียดกว่าช่วงที่แนะนำ">
+            <p>ตรวจจับได้ตามปกติ แต่อาจพบแผงน้อยลง ควรดูผลเทียบกับภาพ</p>
+            <details>
+              <summary className="w-fit cursor-pointer font-medium text-[var(--accent)]">เพราะอะไร</summary>
+              <p className="mt-1">{message}</p>
+              <p className="mt-1">GSD คือพื้นที่จริงที่ 1 พิกเซลครอบคลุม เช่น 0.3 คือกว้าง 30 ซม. ภาพที่ละเอียดกว่าตอนฝึกโมเดลทำให้แผงดูใหญ่กว่าที่โมเดลคุ้นเคย</p>
+            </details>
+          </Notice>
+        ) : <Notice key={message} title={message} />)}
         <div className="flex flex-wrap items-center gap-4">
           {validation.is_valid && (pending ? (
             <button type="button" onClick={detect} disabled={loading} className="action action--primary">
@@ -94,11 +108,8 @@ export default function MetadataResult() {
             ? <button type="button" onClick={() => controller.current?.abort()} className="action action--secondary">ยกเลิก</button>
             : <Link href="/upload" className="action action--secondary">เลือกไฟล์อื่น</Link>}
         </div>
-        {validation.is_valid && pending && (
-          <p className="text-xs leading-5 text-[var(--muted)]">เมื่อพบแผง ระบบจะส่งพิกัดและกำลังติดตั้งโดยประมาณไปยัง PVGIS เพื่อคำนวณผลผลิตโดยอัตโนมัติ</p>
-        )}
         {validation.is_valid && pending && !loading && (
-          <p className="text-xs leading-5 text-[var(--muted)]">ภาพนี้จะถูกแบ่งตรวจ {tileCount} ส่วน ส่วนละ 1,024 × 1,024 px เวลาที่ใช้ขึ้นกับจำนวนส่วนและความเร็วเครื่อง</p>
+          <p className="text-sm text-[var(--muted)]">ระบบจะแบ่งภาพตรวจ {tileCount} ส่วน แล้วส่งพิกัดแผงที่พบไปคำนวณพลังงานกับ PVGIS</p>
         )}
         {loading && (
           <div role="status" className="space-y-1 text-sm text-[var(--accent)]">
@@ -107,9 +118,13 @@ export default function MetadataResult() {
           </div>
         )}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-        {historyWarning && <p role="alert" className="text-sm text-amber-900">ผลล่าสุดพร้อมเปิดดูแล้ว แต่ยังไม่ถูกบันทึกในประวัติ: {historyWarning} <Link href="/analysis" className="font-semibold underline underline-offset-2">ดูผลตรวจจับ</Link></p>}
+        {historyWarning && (
+          <Notice role="alert" title="ผลพร้อมแล้ว แต่ยังไม่ถูกบันทึกในประวัติ">
+            <p>{historyWarning} <Link href="/analysis" className="font-semibold text-[var(--accent)] underline underline-offset-2">ดูผลตรวจจับ</Link></p>
+          </Notice>
+        )}
       </section>
-      <details open className="surface p-4 sm:p-6">
+      <details className="surface p-4 sm:p-6">
         <summary className="cursor-pointer font-semibold">รายละเอียด GeoTIFF</summary>
         <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
           {[

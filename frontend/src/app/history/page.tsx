@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import UIcon from "@/components/ui/uicon";
 
+import { outputUrl } from "@/lib/analysis/api";
 import { formatAnalysisDate, formatKwh, formatNumber } from "@/lib/analysis/formatters";
 import { clearHistory, deleteAnalysis, historyError, readHistory, useStorageReady } from "@/lib/analysis/storage";
 import { analysisView } from "@/lib/analysis/view";
@@ -32,7 +34,7 @@ export default function HistoryPage() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="page-heading">ประวัติการวิเคราะห์</h1>
-          <p className="mt-2 text-sm leading-7 text-[var(--muted)] sm:text-base">ผลวิเคราะห์ รายละเอียดแต่ละบริเวณ และค่าที่คำนวณเก็บในฐานข้อมูล PostgreSQL</p>
+          <p className="mt-1 text-[var(--muted)]">ผลทุกครั้งที่บันทึกไว้ในฐานข้อมูล</p>
         </div>
         <Link href="/upload" className="action action--primary">วิเคราะห์ภาพใหม่ <UIcon name="arrow-right" /></Link>
       </header>
@@ -78,42 +80,29 @@ export default function HistoryPage() {
             <p className="px-5 py-8 text-center text-sm text-[var(--muted)]">ไม่พบไฟล์ที่ตรงกับคำค้น</p>
           ) : (
             <ul className="divide-y divide-[var(--line)]">
-              {results.map((item) => {
+              {results.map((item, index) => {
                 const view = analysisView(item.detection);
                 return (
-                <li key={item.id} className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-                  <div className="min-w-0">
-                    <div className="flex items-start gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--wash)] text-[var(--accent)]">
-                        <UIcon name="document" size={20} />
-                      </span>
+                <li key={item.id} className="grid gap-4 p-4 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6 sm:p-5">
+                  <Link href={`/analysis?id=${encodeURIComponent(item.id)}`} aria-label={`ดูผลตรวจจับ ${item.metadata.filename}`} className="relative block h-36 overflow-hidden rounded-xl bg-[var(--navy)]">
+                    <Image unoptimized fill loading={index < 6 ? "eager" : "lazy"} sizes="13rem" src={outputUrl(item.detection.result_image)} alt="" className="object-cover" />
+                  </Link>
+                  <div className="flex min-w-0 flex-col justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h2 className="break-all font-bold text-[var(--ink)]">{item.metadata.filename}</h2>
-                        <p className="text-sm text-[var(--muted)]">วิเคราะห์เมื่อ {formatAnalysisDate(item.analyzed_at)}</p>
+                        <h2 className="break-all text-lg font-bold text-[var(--ink)]">{item.metadata.filename}</h2>
+                        <p className="text-sm text-[var(--muted)]">{formatAnalysisDate(item.analyzed_at)}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Link href={`/analysis?id=${encodeURIComponent(item.id)}`} className="action action--primary" aria-label={`ดูผลตรวจจับ ${item.metadata.filename}`}>ดูผล</Link>
+                        <Link href={`/report?id=${encodeURIComponent(item.id)}`} className="action action--secondary" aria-label={`เปิดรายงาน ${item.metadata.filename}`}>เปิดรายงาน</Link>
+                        <button type="button" className="action action--secondary" aria-label={`ลบ ${item.metadata.filename} จากประวัติ`}
+                          onClick={() => void updateHistory(() => deleteAnalysis(item.id))}>
+                          <UIcon name="trash" />
+                        </button>
                       </div>
                     </div>
-                    <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                      {[
-                        ["บริเวณที่นับรวม", formatNumber(view.totals.count, 0)],
-                        ["พื้นที่ที่นับรวม", `${formatNumber(view.totals.areaM2, 1)} ตร.ม.`],
-                        ["กำลังติดตั้งโดยประมาณ", `${formatNumber(view.totals.capacityKwp, 1)} kWp`],
-                        ["พลังงานจาก PVGIS", yearlyProduction(view)],
-                      ].map(([label, value]) => (
-                        <div key={label} className="min-w-0">
-                          <dt className="text-xs text-[var(--muted)]">{label}</dt>
-                          <dd className="mt-0.5 font-semibold tabular-nums text-[var(--ink)]">{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Link href={`/report?id=${encodeURIComponent(item.id)}`} className="action action--secondary" aria-label={`เปิดรายงาน ${item.metadata.filename}`}>
-                      เปิดรายงาน <UIcon name="arrow-right" />
-                    </Link>
-                    <button type="button" className="action action--secondary" aria-label={`ลบ ${item.metadata.filename} จากประวัติ`}
-                      onClick={() => void updateHistory(() => deleteAnalysis(item.id))}>
-                      <UIcon name="trash" />
-                    </button>
+                    <HistoryFigures view={view} />
                   </div>
                 </li>
                 );
@@ -126,8 +115,34 @@ export default function HistoryPage() {
   );
 }
 
-function yearlyProduction({ production, totals }: ReturnType<typeof analysisView>) {
-  if (!production) return "เปิดรายงานเพื่อคำนวณ";
-  const coverage = production.count < totals.count ? ` · ${production.count}/${totals.count} บริเวณ` : "";
-  return `${formatKwh(production.yearlyKwh)} kWh/ปี${coverage}`;
+/** The figures of one analysis, or the reason there are none yet. */
+function HistoryFigures({ view }: { view: ReturnType<typeof analysisView> }) {
+  const { production, totals, statusCounts, allLocations, legacy } = view;
+  if (!legacy && allLocations.length === 0) return <p className="text-[var(--muted)]">ไม่พบแผงโซลาร์ในภาพนี้</p>;
+  if (totals.count === 0 && statusCounts["osm-review"] > 0) {
+    return (
+      <p className="flex items-center gap-2 text-[var(--muted)]">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--sun)] text-[var(--navy)]">
+          <UIcon name="triangle-warning" size={14} />
+        </span>
+        โมเดลเจอ {formatNumber(allLocations.length, 0)} บริเวณ รอเทียบกับแผนที่อาคาร กดดูผลเพื่อลองอีกครั้ง
+      </p>
+    );
+  }
+  const partial = production && production.count < totals.count ? ` (${production.count} จาก ${totals.count} บริเวณ)` : "";
+  const figures = [
+    ["พลังงานต่อปี", production ? formatKwh(production.yearlyKwh) : "—", `kWh${partial}`],
+    ["ขนาดระบบ", formatNumber(totals.capacityKwp, 1), "kWp"],
+    ["นับรวม", formatNumber(totals.count, 0), "บริเวณ"],
+  ];
+  return (
+    <dl className="flex flex-wrap gap-x-10 gap-y-3">
+      {figures.map(([label, value, unit]) => (
+        <div key={label}>
+          <dt className="text-sm text-[var(--muted)]">{label}</dt>
+          <dd className="text-2xl font-bold tabular-nums text-[var(--navy)]">{value} <span className="text-base font-medium">{unit}</span></dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

@@ -30,7 +30,7 @@ export default function InvestmentSummary({ view }: { view: AnalysisView }) {
         {items.map(([label, value, note]) => (
           <div key={label} className="min-w-0 rounded-lg bg-[var(--canvas)] p-3">
             <dt className="text-sm text-[var(--muted)]">{label}</dt>
-            <dd className="mt-1 text-lg font-bold tabular-nums text-[var(--navy)]">{value}</dd>
+            <dd className="mt-1 text-2xl font-bold tabular-nums text-[var(--navy)]">{value}</dd>
             <dd className="text-xs leading-5 text-[var(--muted)]">{note}</dd>
           </div>
         ))}

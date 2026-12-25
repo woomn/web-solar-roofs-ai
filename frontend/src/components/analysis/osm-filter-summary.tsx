@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Notice from "@/components/ui/notice";
 import { formatNumber } from "@/lib/analysis/formatters";
 import { rerunOsmFilter } from "@/lib/analysis/storage";
 import type { DetectionResult } from "@/lib/analysis/types";
@@ -42,7 +43,7 @@ export function OsmRetryButton({ recordId }: { recordId: string }) {
       <button type="button" onClick={retry} disabled={retrying} className="action action--primary">
         {retrying ? "กำลังเชื่อมต่อแผนที่อาคาร…" : "ลองเทียบกับแผนที่อาคารอีกครั้ง"}
       </button>
-      {retryError && <span role="status" className="text-sm text-amber-900">{retryError}</span>}
+      {retryError && <span role="status" className="text-sm font-medium text-[var(--ink)]">{retryError}</span>}
     </span>
   );
 }
@@ -55,40 +56,40 @@ export default function OsmFilterSummary({ result, recordId }: { result: Detecti
   const decided = filter.state === "applied";
   const threshold = formatNumber(filter.overlap_threshold * 100, 0);
   const items = [
-    ["โมเดลเจอทั้งหมด", "ก่อนคัดกรอง", counts.before_filter, "text-[var(--ink)]"],
-    ["อยู่บนอาคาร · นับรวม", "accepted", counts.accepted, "text-emerald-800"],
-    ["ไม่อยู่บนอาคาร · ไม่นับ", "rejected", counts.rejected, "text-red-800"],
-    ["ยังตรวจไม่ได้ · ไม่นับ", "needs_review", counts.needs_review, "text-amber-800"],
+    ["โมเดลเจอทั้งหมด", "before_filter", counts.before_filter, "text-[var(--ink)]"],
+    ["อยู่บนอาคาร นับรวม", "accepted", counts.accepted, "text-emerald-800"],
+    ["ไม่อยู่บนอาคาร ไม่นับ", "rejected", counts.rejected, "text-red-800"],
+    ["ยังตรวจไม่ได้ ไม่นับ", "needs_review", counts.needs_review, "text-amber-800"],
   ] as const;
 
   return (
-    <section aria-label="ผลการคัดกรองด้วยขอบเขตอาคาร" className="surface space-y-3 p-4 sm:p-6">
-      <div>
-        <h2 className="text-lg font-semibold">ตรวจว่าอยู่บนหลังคาอาคารจริงหรือไม่</h2>
-        <p className="mt-1 text-sm leading-6 text-[var(--muted)]">
-          ระบบเทียบแต่ละบริเวณกับแผนที่อาคารจาก OpenStreetMap (OSM) ถ้าทับอาคารตั้งแต่ {threshold}% ขึ้นไปจึงนับรวม
-          เพื่อตัดสิ่งที่ไม่ใช่หลังคา เช่น ลานจอดรถหรือพื้นดิน
+    <section aria-label="ผลการคัดกรองด้วยขอบเขตอาคาร" className="surface space-y-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 className="text-lg font-semibold">อยู่บนหลังคาอาคารจริงหรือไม่</h2>
+        <p className="text-sm text-[var(--muted)]">
+          {filter.building_count !== null && filter.building_count > 0 && `อาคารในแผนที่ ${formatNumber(filter.building_count, 0)} หลัง `}
+          {filter.attribution}
         </p>
-        <p className={`mt-2 text-sm ${decided ? "text-[var(--muted)]" : "rounded-lg bg-amber-50 px-3 py-2 font-medium text-amber-900"}`} role={decided ? undefined : "alert"}>
-          {stateText[filter.state] ?? filter.message}
-        </p>
-        {/* With regions waiting, the notice beside the totals carries the retry button. */}
-        {osmRetryable(result, recordId) && counts.needs_review === 0 && <div className="mt-2"><OsmRetryButton recordId={recordId!} /></div>}
       </div>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {!decided && counts.needs_review === 0 && <Notice role="alert" title={stateText[filter.state] ?? filter.message} />}
+      {/* With regions waiting, the notice beside the totals carries the retry button. */}
+      {osmRetryable(result, recordId) && counts.needs_review === 0 && <OsmRetryButton recordId={recordId!} />}
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
         {items.map(([label, term, value, color]) => (
-          <div key={label} className="rounded-lg bg-[var(--canvas)] px-3 py-2">
-            <dt className="text-xs text-[var(--muted)]">{label} <span className="opacity-70">({term})</span></dt>
-            <dd className={`text-lg font-bold tabular-nums ${color}`}>{formatNumber(value, 0)} <span className="text-sm font-medium">บริเวณ</span></dd>
+          <div key={term}>
+            <dt className="text-sm text-[var(--muted)]">{label}</dt>
+            <dd className={`text-2xl font-bold tabular-nums ${color}`}>{formatNumber(value, 0)}</dd>
           </div>
         ))}
       </dl>
-      <p className="text-xs leading-5 text-[var(--muted)]">
-        พื้นที่รวม กำลังติดตั้ง และพลังงาน คิดจากบริเวณที่อยู่บนอาคารเท่านั้น
-        แผนที่ OSM อาจยังไม่มีอาคารบางหลัง จึงควรดูบนภาพประกอบด้วย
-        {filter.building_count !== null && filter.building_count > 0 && ` · พบอาคารในแผนที่ ${formatNumber(filter.building_count, 0)} หลัง`}
-        {" · "}ข้อมูลอาคาร {filter.attribution}
-      </p>
+      <details className="text-sm text-[var(--muted)]">
+        <summary className="w-fit cursor-pointer font-medium text-[var(--accent)]">ระบบตรวจอย่างไร</summary>
+        <p className="mt-1 max-w-3xl">
+          เทียบแต่ละบริเวณกับแผนที่อาคารจาก OpenStreetMap (OSM) ถ้าทับอาคารตั้งแต่ {threshold}% ขึ้นไปจึงนับรวม (accepted)
+          ไม่ถึงเกณฑ์จะไม่นับ (rejected) และถ้ายังตรวจไม่ได้จะรอตรวจทาน (needs_review)
+          พื้นที่ กำลังติดตั้ง และพลังงานคิดจากบริเวณที่นับรวมเท่านั้น แผนที่ OSM อาจยังไม่มีอาคารบางหลัง จึงควรดูภาพประกอบ
+        </p>
+      </details>
     </section>
   );
 }
@@ -99,13 +100,14 @@ export function OsmPendingNotice({ result, recordId }: { result: DetectionResult
   const waiting = result.region_counts?.needs_review ?? 0;
   if (!state || state === "applied" || state === "not_needed" || waiting === 0) return null;
   return (
-    <div role="alert" className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950">
+    <Notice role="alert" title="ยังไม่ได้เทียบกับแผนที่อาคาร ตัวเลขจึงยังเป็น 0">
       <p>
-        <strong>ตัวเลขยังเป็น 0 เพราะยังตรวจกับแผนที่อาคารไม่ได้ ไม่ใช่ระบบเสีย</strong>
-        {" "}โมเดลเจอแล้ว {formatNumber(waiting, 0)} บริเวณ แต่จะนับรวมเมื่อยืนยันได้ว่าอยู่บนอาคาร
-        {state === "unavailable" ? " ตอนนี้เซิร์ฟเวอร์แผนที่ OpenStreetMap ไม่ตอบ" : ""}
+        โมเดลเจอแล้ว {formatNumber(waiting, 0)} บริเวณ จะนับรวมเมื่อยืนยันได้ว่าอยู่บนอาคาร{" "}
+        {state === "unavailable" ? "ตอนนี้เซิร์ฟเวอร์ OpenStreetMap ไม่ตอบ"
+          : state === "no_buildings" ? "แต่แผนที่ยังไม่มีอาคารในพื้นที่นี้"
+          : "แต่ปิดการเทียบกับแผนที่ไว้"}
       </p>
       {osmRetryable(result, recordId) && <OsmRetryButton recordId={recordId!} />}
-    </div>
+    </Notice>
   );
 }

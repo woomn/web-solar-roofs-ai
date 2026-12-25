@@ -43,6 +43,7 @@ export default function ElectricitySavingsPanel({ resultImage, months: productio
     billBefore: text(saved[month]?.billBefore), billAfter: text(saved[month]?.billAfter),
   }])));
   const [status, setStatus] = useState("");
+  const [hasSavedBills] = useState(() => months.some((month) => saved[month]?.billBefore != null || saved[month]?.billAfter != null));
 
   useEffect(() => {
     const view = new URLSearchParams(window.location.search).get("view");
@@ -90,7 +91,7 @@ export default function ElectricitySavingsPanel({ resultImage, months: productio
       <header className="space-y-1">
         <h2 id="electricity-savings-title" className="text-xl font-semibold sm:text-2xl">เปรียบเทียบค่าไฟ</h2>
         <p className="max-w-3xl text-sm leading-6 text-[var(--muted)]">
-          ดูว่าแผงโซลาร์บนหลังคานี้น่าจะช่วยลดค่าไฟได้เท่าไร และถ้าติดตั้งแล้ว ค่าไฟจริงลดลงตามที่คาดหรือไม่
+          แผงบนหลังคานี้ช่วยลดค่าไฟได้เท่าไร และลดจริงตามที่คาดหรือไม่
         </p>
       </header>
 
@@ -100,12 +101,12 @@ export default function ElectricitySavingsPanel({ resultImage, months: productio
         </p>
       ) : (
         <div className="rounded-xl bg-[var(--wash)] p-4 sm:p-5" aria-live="polite">
-          <p className="text-sm font-semibold text-[var(--navy)]">คาดว่าจะช่วยลดค่าไฟได้</p>
+          <p className="font-medium text-[var(--navy)]">คาดว่าจะช่วยลดค่าไฟได้</p>
           {unitRate !== null && selfUse !== null && selfUse <= 100 && yearlyEstimate !== null ? (
             <>
               <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[var(--navy)]">
-                <span className="text-2xl font-bold tabular-nums sm:text-3xl">เดือนละ ~{formatBaht(yearlyEstimate / 12)} บาท</span>
-                <span className="text-base font-semibold tabular-nums">หรือปีละ {formatBaht(yearlyEstimate)} บาท</span>
+                <span className="whitespace-nowrap"><span className="key-figure">{formatBaht(yearlyEstimate / 12)}</span> <span className="text-xl font-semibold">บาทต่อเดือน</span></span>
+                <span className="text-lg font-semibold tabular-nums">หรือปีละ {formatBaht(yearlyEstimate)} บาท</span>
               </p>
               <p className="mt-2 text-sm leading-6 text-slate-700">
                 มาจาก ไฟที่ผลิตได้ {formatKwh(yearlyKwh)} หน่วย/ปี × ใช้เอง {formatNumber(selfUse, 0)}% × ค่าไฟ {formatNumber(unitRate)} บาท/หน่วย
@@ -122,30 +123,34 @@ export default function ElectricitySavingsPanel({ resultImage, months: productio
 
       <form onSubmit={save} className="space-y-5">
         <fieldset className="min-w-0 rounded-xl border border-[var(--line)] p-4">
-          <legend className="px-1 font-semibold">1. ตัวเลขที่ใช้คำนวณ</legend>
-          <p className="mb-3 text-sm text-[var(--muted)]">ค่าเริ่มต้นมาจากหน้าตั้งค่า แก้ให้ตรงกับอาคารนี้ได้ ใช้กับทุกเดือน</p>
+          <legend className="px-1 font-semibold">ตัวเลขที่ใช้คำนวณ</legend>
+          <p className="mb-3 text-sm text-[var(--muted)]">แก้ให้ตรงกับอาคารนี้ได้ ใช้กับทุกเดือน</p>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="grid content-start gap-1 text-sm font-medium">
               ค่าไฟต่อหน่วย (บาท)
               <input type="number" inputMode="decimal" min={0} step="any" required value={rates.unitRate}
                 onChange={(event) => { setRates({ ...rates, unitRate: event.target.value }); setStatus(""); }} className={inputClass} />
-              <span className="text-xs font-normal leading-5 text-[var(--muted)]">ดูจากบิลค่าไฟ: ยอดเงินรวม ÷ จำนวนหน่วย (kWh) ที่ใช้ในเดือนนั้น</span>
+              <span className="text-xs font-normal leading-5 text-[var(--muted)]">ยอดเงินในบิล ÷ จำนวนหน่วยที่ใช้</span>
             </label>
             <label className="grid content-start gap-1 text-sm font-medium">
               ไฟจากโซลาร์ที่ได้ใช้เอง (%)
               <input type="number" inputMode="decimal" min={0} max={100} step="any" required value={rates.selfUsePercent}
                 onChange={(event) => { setRates({ ...rates, selfUsePercent: event.target.value }); setStatus(""); }} className={inputClass} />
               <span className="text-xs font-normal leading-5 text-[var(--muted)]">
-                ไฟที่ผลิตแล้วไม่ได้ใช้ไม่ช่วยลดค่าไฟ เช่น ผลิตได้ 100 หน่วย ใช้เองตอนกลางวัน 60 หน่วย ให้กรอก 60
+                เช่น ผลิตได้ 100 หน่วย ใช้เองตอนกลางวัน 60 หน่วย ให้กรอก 60
               </span>
             </label>
           </div>
         </fieldset>
 
-        <fieldset className="min-w-0 rounded-xl border border-[var(--line)] p-4">
-          <legend className="px-1 font-semibold">2. เทียบกับบิลจริง <span className="font-normal text-[var(--muted)]">(ไม่บังคับ ใช้เมื่อติดตั้งแล้ว)</span></legend>
+        {summary.estimate.count > 0 && <SavingsChart values={summary.values} />}
+
+        {/* Optional, so it stays folded until there are bills to show. */}
+        <details open={hasSavedBills} className="min-w-0 rounded-xl border border-[var(--line)]">
+          <summary className="cursor-pointer rounded-xl px-4 py-3 font-semibold">เทียบกับบิลจริง <span className="font-normal text-[var(--muted)]">(ใช้เมื่อติดตั้งแล้ว)</span></summary>
+          <div className="border-t border-[var(--line)] p-4">
           <p className="mb-3 text-sm leading-6 text-[var(--muted)]">
-            กรอกยอดเงินในบิลของเดือนเดียวกัน ก่อนติดตั้ง (เช่น ม.ค. ปีที่แล้ว) และหลังติดตั้ง (ม.ค. ปีนี้) กรอกเฉพาะเดือนที่มีบิลก็พอ
+            กรอกบิลของเดือนเดียวกัน ก่อนและหลังติดตั้ง เฉพาะเดือนที่มีบิล
           </p>
           <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
             <table className="w-full min-w-[40rem] text-sm">
@@ -187,17 +192,16 @@ export default function ElectricitySavingsPanel({ resultImage, months: productio
             </p>
           )}
           <p className="mt-2 text-xs leading-5 text-[var(--muted)]">ค่าไฟจริงอาจต่างจากที่คาด เพราะปริมาณการใช้ไฟ จำนวนวันในรอบบิล และอัตราค่าไฟแต่ละเดือนเปลี่ยนได้</p>
-        </fieldset>
+          </div>
+        </details>
 
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className="action action--primary w-full sm:w-auto" disabled={!changed || !ratesValid}>บันทึกตัวเลข</button>
           <p role="status" className="text-sm text-[var(--muted)]">
-            {status || (changed ? "ยังไม่ได้บันทึก ตัวเลขด้านบนเป็นตัวอย่างจากที่กรอก" : "ตัวเลขที่บันทึกจะเก็บไว้กับผลวิเคราะห์นี้")}
+            {status || (changed ? "ยังไม่ได้บันทึก ตัวเลขด้านบนเป็นตัวอย่างจากที่กรอก" : "")}
           </p>
         </div>
       </form>
-
-      {summary.estimate.count > 0 && <SavingsChart values={summary.values} />}
     </section>
   );
 }

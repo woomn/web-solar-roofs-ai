@@ -22,14 +22,14 @@ function ReportSelection() {
   if (!record) {
     const latest = id ? readAnalysis(null) : null;
     return (
-      <div className="rounded-[32px] border border-slate-200 bg-white p-10 text-center shadow-sm">
-        <UIcon name="triangle-warning" size={56} className="mx-auto text-amber-500" />
+      <div className="surface px-5 py-10 text-center sm:py-14">
+        <UIcon name="triangle-warning" size={40} className="mx-auto text-amber-600" />
 
-        <h2 className="mt-5 text-2xl font-bold text-slate-900">
+        <h2 className="mt-4 text-xl font-bold">
           ไม่พบรายงานนี้
         </h2>
 
-        <p className="mx-auto mt-3 max-w-2xl text-slate-500">
+        <p className="mx-auto mt-2 max-w-2xl text-[var(--muted)]">
           รายการอาจถูกลบจากประวัติแล้ว หรือระบบยังเชื่อมต่อฐานข้อมูลไม่ได้
         </p>
 

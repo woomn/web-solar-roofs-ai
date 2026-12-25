@@ -7,7 +7,7 @@ export default function UploadPage() {
       <WorkflowSteps current={1} />
       <header>
         <h1 className="page-heading">เลือกภาพเพื่อวิเคราะห์</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-7 text-[var(--muted)] sm:text-base">ใช้ภาพถ่ายทางอากาศหรือดาวเทียมแบบ GeoTIFF ที่เห็นพื้นที่ที่ต้องการตรวจจับ</p>
+        <p className="mt-1 text-[var(--muted)]">ใช้ภาพถ่ายทางอากาศหรือดาวเทียมที่เห็นหลังคาชัด</p>
       </header>
       <UploadBox />
     </div>
